@@ -38,6 +38,19 @@ class ContactButtonsState extends State<ContactButtons> {
   var _noWhatsApp = false;
   var _cannotOpen = false;
 
+  final _notice = GlobalKey();
+
+  /// What went wrong appears under the buttons: bring it into view.
+  void _showNotice() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    final at = _notice.currentContext;
+    if (at != null && at.mounted) {
+      Scrollable.ensureVisible(
+        at,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+      );
+    }
+  });
+
   String? get _mobile => _added ?? widget.customer.mobile;
 
   Future<void> _addMobile() async {
@@ -60,6 +73,7 @@ class ContactButtonsState extends State<ContactButtons> {
   Future<void> _call() async {
     final ok = await _open((phone, m) => phone.call(m));
     if (mounted) setState(() => _cannotOpen = !ok);
+    if (!ok) _showNotice();
   }
 
   /// Also used when the person says yes to "send a WhatsApp?".
@@ -70,11 +84,13 @@ class ContactButtonsState extends State<ContactButtons> {
     }
     final ok = await _open((phone, m) => phone.whatsApp(m, widget.message));
     if (mounted) setState(() => _noWhatsApp = !ok);
+    if (!ok) _showNotice();
   }
 
   Future<void> _sms() async {
     final ok = await _open((phone, m) => phone.sms(m, widget.message));
     if (mounted) setState(() => _cannotOpen = !ok);
+    if (!ok) _showNotice();
   }
 
   @override
@@ -108,20 +124,26 @@ class ContactButtonsState extends State<ContactButtons> {
           style: AppText.body.copyWith(color: AppColors.inkSoft),
         ),
       ],
-      if (_noWhatsApp) ...[
-        const SizedBox(height: 14),
-        NoticeCard(context.t(T.noWhatsApp)),
-        const SizedBox(height: 14),
-        TailorButton(
-          icon: Icons.sms_rounded,
-          label: context.t(T.sms),
-          onPressed: _sms,
-        ),
-      ],
-      if (_cannotOpen) ...[
-        const SizedBox(height: 14),
-        NoticeCard(context.t(T.cannotOpen)),
-      ],
+      Column(
+        key: _notice,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (_noWhatsApp) ...[
+            const SizedBox(height: 14),
+            NoticeCard(context.t(T.noWhatsApp)),
+            const SizedBox(height: 14),
+            TailorButton(
+              icon: Icons.sms_rounded,
+              label: context.t(T.sms),
+              onPressed: _sms,
+            ),
+          ],
+          if (_cannotOpen) ...[
+            const SizedBox(height: 14),
+            NoticeCard(context.t(T.cannotOpen)),
+          ],
+        ],
+      ),
     ],
   );
 }

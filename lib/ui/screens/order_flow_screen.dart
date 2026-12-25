@@ -741,22 +741,27 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     },
   );
 
+  // On the number pages the microphone gives way to Save with the first digit
+  // typed. Together they would hide the 0 key on many phones.
+
   Widget _mobilePage(BuildContext context, OrderFlowController flow) {
     final pending = flow.pendingText;
     if (pending != null) return _pendingPage(flow, spacedMobile(pending));
     return _frame(
       flow,
       headerAction: _skipAction(flow),
+      mic: _digits.isEmpty,
       body: [_bigEntry(spacedMobile(_digits)), _keypad(flow, 10)],
       actions: [
-        TailorButton(
-          icon: Icons.check_rounded,
-          label: context.t(T.save),
-          look: ButtonLook.primary,
-          onPressed: _digits.length == 10 && !flow.saving
-              ? () => flow.submitText(_digits)
-              : null,
-        ),
+        if (_digits.isNotEmpty)
+          TailorButton(
+            icon: Icons.check_rounded,
+            label: context.t(T.save),
+            look: ButtonLook.primary,
+            onPressed: _digits.length == 10 && !flow.saving
+                ? () => flow.submitText(_digits)
+                : null,
+          ),
       ],
     );
   }
@@ -795,7 +800,10 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     return _frame(
       flow,
       headerAction: _skipAction(flow),
+      mic: _digits.isEmpty,
       body: [
+        _bigEntry(amount == null ? '₹' : Rupees.format(amount)),
+        _keypad(flow, 7),
         if (flow.step == OrderStep.advance && price != null) ...[
           Words(
             '${context.t(T.priceLabel)}: ${Rupees.format(price)}',
@@ -807,18 +815,17 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
               style: AppText.label.copyWith(color: AppColors.peacock),
             ),
         ],
-        _bigEntry(amount == null ? '₹' : Rupees.format(amount)),
-        _keypad(flow, 7),
       ],
       actions: [
-        TailorButton(
-          icon: Icons.check_rounded,
-          label: context.t(T.save),
-          look: ButtonLook.primary,
-          onPressed: amount != null && amount > 0 && !flow.saving
-              ? () => flow.submitRupees(amount)
-              : null,
-        ),
+        if (_digits.isNotEmpty)
+          TailorButton(
+            icon: Icons.check_rounded,
+            label: context.t(T.save),
+            look: ButtonLook.primary,
+            onPressed: amount != null && amount > 0 && !flow.saving
+                ? () => flow.submitRupees(amount)
+                : null,
+          ),
       ],
     );
   }
