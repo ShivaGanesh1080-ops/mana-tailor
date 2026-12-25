@@ -8,5 +8,6 @@ Future<AppDatabase> openTestDatabase({DateTime Function()? now}) {
     factory: databaseFactoryFfiNoIsolate,
     path: inMemoryDatabasePath,
     now: now ?? DateTime.now,
+    shared: false,
   );
 }

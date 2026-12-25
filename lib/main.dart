@@ -12,6 +12,8 @@ import 'app/app_state.dart';
 import 'data/db/app_database.dart';
 import 'data/repositories/sqlite_repositories.dart';
 import 'l10n/texts.dart';
+import 'services/backup.dart';
+import 'services/files.dart';
 import 'services/phone.dart';
 import 'services/photo_store.dart';
 import 'services/voice.dart';
@@ -52,6 +54,8 @@ Future<AppState> _open() async {
     path: p.join(await getDatabasesPath(), 'mana_tailor.db'),
   );
   final documents = await getApplicationDocumentsDirectory();
+  final private = await getApplicationSupportDirectory();
+  final photos = PhotoStore(Directory(p.join(documents.path, 'photos')));
   final voice = AndroidVoice();
   final state = AppState(
     catalog: SqliteCatalogRepository(db),
@@ -62,10 +66,16 @@ Future<AppState> _open() async {
     speechInput: voice,
     speechOutput: voice.output,
     photoSource: DevicePhotoSource(),
-    photoStore: PhotoStore(Directory(p.join(documents.path, 'photos'))),
+    photoStore: photos,
     designs: SqliteDesignRepository(db),
     phone: AndroidPhone(),
     reminders: AndroidReminders(),
+    files: AndroidFiles(),
+    backup: BackupService(
+      db: db,
+      photos: photos,
+      workFolder: Directory(p.join(private.path, 'backup')),
+    ),
   );
   db.onWrite = (table) {
     if (table == 'orders' || table == 'customers') state.ordersChanged();

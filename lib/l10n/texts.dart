@@ -1337,6 +1337,154 @@ abstract final class T {
     'மிக அதிகம் (இன்ச்)',
   );
 
+  static const backup = Msg('బ్యాకప్', 'Backup', 'बैकअप', 'பேக்கப்');
+  static const backupReminder = Msg(
+    'వారం అయింది. బ్యాకప్ తీయండి.',
+    'It has been a week. Please make a backup.',
+    'एक हफ़्ता हो गया। बैकअप लें।',
+    'ஒரு வாரம் ஆகிவிட்டது. பேக்கப் எடுங்கள்.',
+  );
+  static const backupHelp = Msg(
+    'ఫోన్ పోయినా పాడైనా, ఈ ఫైల్ ఉంటే అన్ని ఆర్డర్లు తిరిగి వస్తాయి. ఫైల్ ని వాట్సాప్ లేదా డ్రైవ్ లో దాచుకోండి.',
+    'If the phone is lost or broken, this file brings all orders back. Keep it in WhatsApp or Drive.',
+    'फ़ोन खो जाए या खराब हो जाए, तो इस फ़ाइल से सारे ऑर्डर वापस आ जाएँगे। इसे व्हाट्सऐप या ड्राइव में रखें।',
+    'போன் தொலைந்தாலும் பழுதானாலும், இந்த ஃபைலால் எல்லா ஆர்டர்களும் திரும்ப வரும். வாட்ஸ்அப் அல்லது டிரைவில் வையுங்கள்.',
+  );
+  static const backupPrivate = Msg(
+    'ఇందులో కస్టమర్ల పేర్లు, నంబర్లు ఉంటాయి. ఇంట్లో వాళ్ళకే పంపండి.',
+    'It holds customer names and numbers. Send it only to family.',
+    'इसमें ग्राहकों के नाम और नंबर हैं। सिर्फ घरवालों को भेजें।',
+    'இதில் கஸ்டமர் பெயர்களும் எண்களும் உள்ளன. குடும்பத்தினருக்கு மட்டும் அனுப்புங்கள்.',
+  );
+  static const makeBackup = Msg(
+    'బ్యాకప్ తీయండి',
+    'Make a backup',
+    'बैकअप लें',
+    'பேக்கப் எடுக்க',
+  );
+  static const makingBackup = Msg(
+    'బ్యాకప్ తీస్తున్నాను. ఆగండి.',
+    'Making the backup. Please wait.',
+    'बैकअप ले रहा हूँ। रुकिए।',
+    'பேக்கப் எடுக்கிறேன். காத்திருங்கள்.',
+  );
+  static const backupSaved = Msg(
+    'ఫైల్ ని పంపారా లేదా దాచారా?',
+    'Did you send or save the file?',
+    'क्या फ़ाइल भेज दी या रख ली?',
+    'ஃபைலை அனுப்பினீர்களா அல்லது சேமித்தீர்களா?',
+  );
+  static const backupYes = Msg(
+    'అవును, దాచాను',
+    'Yes, it is safe',
+    'हाँ, रख ली',
+    'ஆம், சேமித்தேன்',
+  );
+  static const backupAgain = Msg(
+    'లేదు, మళ్ళీ పంపండి',
+    'No, send again',
+    'नहीं, फिर भेजें',
+    'இல்லை, மீண்டும் அனுப்பு',
+  );
+  static const backupDone = Msg(
+    'బ్యాకప్ అయింది',
+    'Backup is done',
+    'बैकअप हो गया',
+    'பேக்கப் ஆகிவிட்டது',
+  );
+  static const backupFailed = Msg(
+    'బ్యాకప్ తీయలేకపోయాను. ఫోన్ లో ఖాళీ ఉందో చూసి మళ్ళీ ప్రయత్నించండి.',
+    'The backup could not be made. Check that the phone has free space and try again.',
+    'बैकअप नहीं हो पाया। फ़ोन में जगह देखकर फिर कोशिश करें।',
+    'பேக்கப் எடுக்க முடியவில்லை. போனில் இடம் உள்ளதா பார்த்து மீண்டும் முயலுங்கள்.',
+  );
+  static const lastBackupLabel = Msg(
+    'చివరి బ్యాకప్',
+    'Last backup',
+    'पिछला बैकअप',
+    'கடைசி பேக்கப்',
+  );
+  static const noBackup = Msg(
+    'ఇంకా తీయలేదు',
+    'None yet',
+    'अभी तक नहीं',
+    'இன்னும் இல்லை',
+  );
+  static const restore = Msg(
+    'బ్యాకప్ నుంచి తిరిగి తెండి',
+    'Bring back from a backup',
+    'बैकअप से वापस लाएँ',
+    'பேக்கப்பிலிருந்து மீட்க',
+  );
+  static const readingBackup = Msg(
+    'ఫైల్ చూస్తున్నాను. ఆగండి.',
+    'Checking the file. Please wait.',
+    'फ़ाइल देख रहा हूँ। रुकिए।',
+    'ஃபைலைப் பார்க்கிறேன். காத்திருங்கள்.',
+  );
+  static const restoreQuestion = Msg(
+    'ఇవి తిరిగి తేవాలా?',
+    'Bring these back?',
+    'क्या इन्हें वापस लाएँ?',
+    'இவற்றை மீட்கவா?',
+  );
+  static const restoreWarning = Msg(
+    'ఇప్పుడు ఫోన్ లో ఉన్న ఆర్డర్ల బదులు ఇవి వస్తాయి',
+    'These will replace the orders on the phone now',
+    'अभी फ़ोन में जो ऑर्डर हैं, उनकी जगह ये आ जाएँगे',
+    'இப்போது போனில் உள்ள ஆர்டர்களுக்குப் பதிலாக இவை வரும்',
+  );
+  static const restoreYes = Msg(
+    'అవును, తెండి',
+    'Yes, bring back',
+    'हाँ, वापस लाएँ',
+    'ஆம், மீட்கவும்',
+  );
+  static const restoreNo = Msg('వద్దు', 'No', 'नहीं', 'வேண்டாம்');
+  static const restoring = Msg(
+    'తిరిగి తెస్తున్నాను. ఫోన్ ఆపకండి.',
+    'Bringing everything back. Do not close the app.',
+    'वापस ला रहा हूँ। ऐप बंद न करें।',
+    'மீட்கிறேன். ஆப்பை மூட வேண்டாம்.',
+  );
+  static const restored = Msg(
+    'అన్నీ తిరిగి వచ్చాయి',
+    'Everything is back',
+    'सब वापस आ गया',
+    'எல்லாம் திரும்ப வந்தது',
+  );
+  static const restoreFailed = Msg(
+    'తిరిగి తేలేకపోయాను. ఫోన్ లో ఉన్నవి అలాగే ఉన్నాయి.',
+    'It could not be brought back. What was on the phone is unchanged.',
+    'वापस नहीं ला पाया। फ़ोन का डेटा वैसा ही है।',
+    'மீட்க முடியவில்லை. போனில் உள்ளவை அப்படியே உள்ளன.',
+  );
+  static const fileNotOurs = Msg(
+    'ఇది మన టైలర్ బ్యాకప్ ఫైల్ కాదు. ఏమీ మారలేదు.',
+    'This is not a Mana Tailor backup. Nothing was changed.',
+    'यह मन टेलर की बैकअप फ़ाइल नहीं है। कुछ नहीं बदला।',
+    'இது மன டெய்லர் பேக்கப் அல்ல. எதுவும் மாறவில்லை.',
+  );
+  static const fileDamaged = Msg(
+    'ఈ ఫైల్ పాడైంది. ఏమీ మారలేదు. వేరే ఫైల్ చూడండి.',
+    'This file is damaged. Nothing was changed. Try another file.',
+    'यह फ़ाइल खराब है। कुछ नहीं बदला। दूसरी फ़ाइल देखें।',
+    'இந்த ஃபைல் பழுதாகியுள்ளது. எதுவும் மாறவில்லை. வேறு ஃபைலைப் பாருங்கள்.',
+  );
+  static const fileNewer = Msg(
+    'ఇది కొత్త యాప్ లో తీసిన బ్యాకప్. ముందు యాప్ ని అప్డేట్ చేయండి.',
+    'This backup is from a newer app. Update the app first.',
+    'यह नए ऐप का बैकअप है। पहले ऐप अपडेट करें।',
+    'இது புதிய ஆப்பின் பேக்கப். முதலில் ஆப்பை புதுப்பியுங்கள்.',
+  );
+  static const beforeRestore = Msg(
+    'ఇంతకుముందు ఉన్నవి మళ్ళీ తెండి',
+    'Go back to what was here before',
+    'पहले जो था, वह वापस लाएँ',
+    'முன்பு இருந்ததை மீட்க',
+  );
+  static const photosLabel = Msg('ఫోటోలు', 'Photos', 'फ़ोटो', 'போட்டோக்கள்');
+
   static Msg status(OrderStatus s) => switch (s) {
     OrderStatus.pending => stPending,
     OrderStatus.stitching => stStitching,

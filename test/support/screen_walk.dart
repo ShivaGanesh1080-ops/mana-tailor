@@ -131,6 +131,9 @@ void screenWalk(Device device, [Lang lang = Lang.te]) {
     testWidgets('all screens fit: ${device.name} ${lang.name}', (tester) async {
       final h = await Harness.create(introSeen: false, lang: lang);
       addTearDown(h.db.close);
+      final garments = await h.app.catalog.garments();
+      await h.app.designs.save(name: 'Peacock', garment: garments.first);
+      await h.app.designs.save(name: 'Other', garment: garments.last);
       Future<void> look(String name) async {
         checkEase(tester);
         await tester.shot('${device.name}_${lang.name}_$name');
@@ -186,7 +189,9 @@ void screenWalk(Device device, [Lang lang = Lang.te]) {
       await look('18_mobile_heard');
       await tester.hear(h, w.yes);
       await look('19_design');
-      await tester.hear(h, w.no);
+      await tester.touch(tester.button(T.fromDesigns));
+      await look('19_pick_design');
+      await tester.touch(find.text('Peacock'));
       await look('20_price');
       await tester.hear(h, '1200');
       await tester.hear(h, w.yes);

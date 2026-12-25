@@ -33,6 +33,15 @@
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <provider
+            android:name=".BackupFileProvider"
+            android:authorities="${applicationId}.backup"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/backup_paths"/>
+        </provider>
         <!-- The daily reminder. Android forgets alarms on a restart, an update or
              a clock change, so it is set again then. -->
         <receiver android:name=".ReminderReceiver" android:exported="false">

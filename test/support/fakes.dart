@@ -7,6 +7,8 @@ import 'package:mana_tailor/data/db/app_database.dart';
 import 'package:mana_tailor/data/repositories/sqlite_repositories.dart';
 import 'package:mana_tailor/data/repositories/repositories.dart';
 import 'package:mana_tailor/l10n/lang.dart';
+import 'package:mana_tailor/services/backup.dart';
+import 'package:mana_tailor/services/files.dart';
 import 'package:mana_tailor/services/phone.dart';
 import 'package:mana_tailor/services/photo_store.dart';
 import 'package:mana_tailor/services/voice.dart';
@@ -169,6 +171,24 @@ class FakeReminders implements Reminders {
   }
 }
 
+class FakeFiles implements FileExchange {
+  var canShare = true;
+  final shared = <String>[];
+  Object? next;
+  @override
+  Future<bool> share(String path) async {
+    if (canShare) shared.add(path);
+    return canShare;
+  }
+
+  @override
+  Future<String?> pick() async {
+    final n = next;
+    if (n is Exception) throw n;
+    return n as String?;
+  }
+}
+
 class Harness {
   Harness._(
     this.db,
@@ -178,7 +198,9 @@ class Harness {
     this.photos,
     this.phone,
     this.reminders,
+    this.files,
   );
+  final FakeFiles files;
   final FakePhone phone;
   final FakeReminders reminders;
   final AppDatabase db;
@@ -203,6 +225,8 @@ class Harness {
     final photos = FakePhotos();
     final phone = FakePhone();
     final reminders = FakeReminders();
+    final files = FakeFiles();
+    final store = PhotoStore(photoFolder ?? Directory('unused'));
     final app = AppState(
       catalog: SqliteCatalogRepository(db),
       dictionary: SqliteDictionaryRepository(db),
@@ -212,10 +236,17 @@ class Harness {
       speechInput: input,
       speechOutput: output,
       photoSource: photos,
-      photoStore: PhotoStore(photoFolder ?? Directory('unused')),
+      photoStore: store,
       designs: SqliteDesignRepository(db),
       phone: phone,
       reminders: reminders,
+      files: files,
+      backup: BackupService(
+        db: db,
+        photos: store,
+        workFolder: Directory('${store.directory.path}_work'),
+        now: () => today,
+      ),
       now: () => today,
     );
     db.onWrite = (table) {
@@ -225,6 +256,6 @@ class Harness {
     await app.settings.write(SettingKeys.language, lang.name);
     await app.load();
     await app.checkVoice();
-    return Harness._(db, app, input, output, photos, phone, reminders);
+    return Harness._(db, app, input, output, photos, phone, reminders, files);
   }
 }

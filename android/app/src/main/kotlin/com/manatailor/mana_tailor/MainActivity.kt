@@ -8,6 +8,7 @@ class MainActivity : FlutterActivity() {
     private var voice: VoiceBridge? = null
     private var phone: PhoneBridge? = null
     private var reminder: ReminderBridge? = null
+    private var files: FileBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -15,6 +16,7 @@ class MainActivity : FlutterActivity() {
         voice = VoiceBridge(this, messenger)
         phone = PhoneBridge(this, messenger)
         reminder = ReminderBridge(this, messenger)
+        files = FileBridge(this, messenger)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -22,13 +24,21 @@ class MainActivity : FlutterActivity() {
         setIntent(intent) // the reminder was tapped while the app was open
     }
 
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (files?.onActivityResult(requestCode, resultCode, data) == true) return
+        super.onActivityResult(requestCode, resultCode, data)
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         voice?.dispose()
         phone?.dispose()
         reminder?.dispose()
+        files?.dispose()
         voice = null
         phone = null
         reminder = null
+        files = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

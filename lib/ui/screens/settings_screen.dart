@@ -6,6 +6,7 @@ import '../../l10n/texts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/page_frame.dart';
+import 'backup_screen.dart';
 import 'dictionary_screen.dart';
 import 'fields_screen.dart';
 import 'preference_screens.dart';
@@ -44,6 +45,12 @@ class SettingsScreen extends StatelessWidget {
           label: context.t(T.reminder),
           look: ButtonLook.plain,
           onPressed: () => open(const ReminderScreen()),
+        ),
+        TailorButton(
+          icon: Icons.save_rounded,
+          label: context.t(T.backup),
+          look: ButtonLook.plain,
+          onPressed: () => open(const BackupScreen()),
         ),
         TailorButton(
           icon: Icons.event_busy_rounded,

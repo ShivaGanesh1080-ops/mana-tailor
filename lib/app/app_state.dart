@@ -15,6 +15,8 @@ import '../flow/reminder_notes.dart';
 import '../flow/order_flow_controller.dart';
 import '../l10n/lang.dart';
 import '../l10n/msg.dart';
+import '../services/backup.dart';
+import '../services/files.dart';
 import '../services/phone.dart';
 import '../services/photo_store.dart';
 import '../services/voice.dart';
@@ -35,6 +37,8 @@ class AppState extends ChangeNotifier {
     required this.designs,
     required this.phone,
     required this.reminders,
+    required this.files,
+    required this.backup,
     this.now = DateTime.now,
   });
 
@@ -50,6 +54,8 @@ class AppState extends ChangeNotifier {
   final DesignRepository designs;
   final PhoneLinks phone;
   final Reminders reminders;
+  final FileExchange files;
+  final BackupService backup;
   final DateTime Function() now;
 
   /// Language of the screen and of the voice.
@@ -66,6 +72,15 @@ class AppState extends ChangeNotifier {
   /// Null until the phone has answered.
   bool? reminderAllowed;
   String shopName = '';
+
+  /// Day of the last backup, or null when there was none yet.
+  CalendarDate? lastBackup;
+  late CalendarDate _backupSince;
+
+  /// The day the next backup is due.
+  CalendarDate get backupDue =>
+      (lastBackup ?? _backupSince).addDays(AppConfig.backupEvery);
+  bool get backupIsDue => !today.isBefore(backupDue);
   CalendarDate get today => CalendarDate.fromDateTime(now());
   ListenReadiness? listen;
   SpeakReadiness? speak;
@@ -87,8 +102,47 @@ class AppState extends ChangeNotifier {
         int.tryParse(await settings.read(SettingKeys.reminderTime) ?? '') ??
         AppConfig.defaultReminderMinute;
     shopName = await catalog.shopName();
+    lastBackup = await _readDay(SettingKeys.lastBackup);
+    final since = await _readDay(SettingKeys.backupSince);
+    if (since == null) {
+      await settings.write(SettingKeys.backupSince, today.toIso());
+    }
+    _backupSince = since ?? today;
     await _recoverPhoto();
     unawaited(planReminders());
+  }
+
+  Future<CalendarDate?> _readDay(String key) async {
+    final day = await settings.read(key);
+    return day == null ? null : CalendarDate.parse(day);
+  }
+
+  // ---------------------------------------------------------------- backup
+
+  Future<void> markBackupDone() async {
+    lastBackup = today;
+    notifyListeners();
+    await settings.write(SettingKeys.lastBackup, today.toIso());
+    await planReminders();
+  }
+
+  /// Replaces everything and then reads the settings again.
+  /// With [isBackup] the file counts as the last backup, from its own day.
+  Future<void> restoreBackup(
+    CheckedBackup data, {
+    required bool isBackup,
+  }) async {
+    await backup.restore(data);
+    if (isBackup) {
+      await settings.write(
+        SettingKeys.lastBackup,
+        CalendarDate.fromDateTime(data.createdAt).toIso(),
+      );
+    }
+    await settings.write(SettingKeys.pendingPhoto, null);
+    await load();
+    notifyListeners();
+    await checkVoice();
   }
 
   // -------------------------------------------------------------- reminder
@@ -114,7 +168,12 @@ class AppState extends ChangeNotifier {
       await reminders.plan(
         on: reminderOn,
         minuteOfDay: reminderMinute,
-        notes: reminderNotes(await orders.open(), today, lang),
+        notes: reminderNotes(
+          await orders.open(),
+          today,
+          lang,
+          backupDue: backupDue,
+        ),
       );
       final allowed = await reminders.allowed();
       if (allowed != reminderAllowed) {

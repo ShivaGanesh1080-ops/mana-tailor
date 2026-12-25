@@ -219,7 +219,11 @@ void main() {
     expect((h.reminders.on, h.reminders.minute), (true, 450));
     await h.app.orders.setStatus(id, OrderStatus.delivered);
     await Future<void>.delayed(const Duration(milliseconds: 30));
-    expect(h.reminders.notes, isEmpty);
+    // Only the weekly word about a backup is left.
+    expect(h.reminders.notes.keys.first, '2027-01-01');
+    expect(h.reminders.notes.values.map((n) => n.body).toSet(), {
+      T.backupReminder.te,
+    });
     await h.app.setReminder(on: false, minute: 480);
     expect((h.reminders.on, h.reminders.minute), (false, 480));
   });

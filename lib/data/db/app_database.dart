@@ -23,15 +23,18 @@ class AppDatabase {
   static const _uuid = Uuid();
   static String newId() => _uuid.v4();
 
+  /// [shared] false gives tests separate databases in memory.
   static Future<AppDatabase> open({
     required DatabaseFactory factory,
     required String path,
     DateTime Function() now = DateTime.now,
+    bool shared = true,
   }) async {
     final db = await factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
         version: schemaVersion,
+        singleInstance: shared,
         onConfigure: (db) => db.execute('PRAGMA foreign_keys = ON'),
         onCreate: (db, version) async {
           final batch = db.batch();

@@ -16,6 +16,7 @@ import '../widgets/order_card.dart';
 import '../widgets/page_frame.dart';
 import '../widgets/talk_frame.dart';
 import '../widgets/words.dart';
+import 'backup_screen.dart';
 import 'customers_screen.dart';
 import 'date_change_screen.dart';
 import 'delivered_screen.dart';
@@ -235,6 +236,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               NoticeCard(
                 context.t(T.reminderBlocked),
                 onTap: app.askReminderPermission,
+              ),
+            ],
+            if (app.backupIsDue && orders != null) ...[
+              const SizedBox(height: 18),
+              NoticeCard(
+                context.t(T.backupReminder),
+                onTap: () => _open(const BackupScreen()),
               ),
             ],
             if (draft != null) ...[

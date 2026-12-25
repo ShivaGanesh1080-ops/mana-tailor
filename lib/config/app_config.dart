@@ -25,6 +25,8 @@ abstract final class AppConfig {
   static const int defaultReminderMinute = 7 * 60 + 30;
 
   /// Reminders are written down this many days ahead.
+  /// Days between backup reminders.
+  static const int backupEvery = 7;
   static const int reminderDays = 90;
 
   /// The tape picker goes from 0 to this many inches.
