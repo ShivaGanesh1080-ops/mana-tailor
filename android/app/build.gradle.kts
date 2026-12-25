@@ -31,9 +31,6 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-
-        // Real phones only; one plugin would otherwise add a lone x86 library.
-        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
     }
 
     signingConfigs {
@@ -46,6 +43,9 @@ android {
             }
         }
     }
+
+    // Real phones only; one plugin would otherwise add a lone x86 library.
+    packaging { jniLibs { excludes += "lib/x86_64/**" } }
 
     buildTypes {
         release {
