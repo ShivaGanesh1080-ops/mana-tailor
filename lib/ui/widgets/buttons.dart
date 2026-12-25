@@ -19,11 +19,14 @@ void paintSewingButton(
       : Color.lerp(color, Colors.black, -amount)!;
   canvas
     ..drawCircle(
-      center + Offset(0, radius * .05),
+      center + Offset(0, radius * .07),
+      radius * 1.02,
+      Paint()..color = const Color(0x1F4B0A1F),
+    )
+    ..drawCircle(
+      center + Offset(0, radius * .035),
       radius,
-      Paint()
-        ..color = const Color(0x554B0A1F)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, radius * .07),
+      Paint()..color = const Color(0x3D4B0A1F),
     )
     ..drawCircle(
       center,

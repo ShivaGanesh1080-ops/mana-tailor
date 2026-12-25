@@ -275,7 +275,14 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
   Widget _namePage(BuildContext context, OrderFlowController flow) => _frame(
     flow,
     largeMic: true,
-    body: [_field(context.t(T.typeName), flow)],
+    body: [
+      Words(
+        context.t(T.sayAllAtOnce),
+        style: AppText.body.copyWith(color: AppColors.inkSoft),
+        textAlign: TextAlign.center,
+      ),
+      _field(context.t(T.typeName), flow),
+    ],
     actions: [
       TailorButton(
         icon: Icons.arrow_forward_rounded,
@@ -495,12 +502,36 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
           value: draft.garment!.name(lang),
           onTap: flow.correctGarment,
         ),
-        if (flow.isSaved)
+        if (draft.deliveryDate != null || draft.dateChoices.isNotEmpty)
           InfoLabel(
             icon: Icons.event_rounded,
             label: context.t(T.delivery),
-            value: draft.deliveryDate!.full(lang),
+            value: [
+              ?draft.deliveryDate,
+              ...draft.dateChoices,
+            ].map((d) => d.full(lang)).join(' / '),
             onTap: flow.correctDate,
+          ),
+        if (draft.mobile case final m?)
+          InfoLabel(
+            icon: Icons.phone_rounded,
+            label: context.t(T.mobileLabel),
+            value: _spaced(m),
+            onTap: flow.correctMobile,
+          ),
+        if (draft.price case final p?)
+          InfoLabel(
+            icon: Icons.sell_rounded,
+            label: context.t(T.priceLabel),
+            value: Rupees.format(p),
+            onTap: flow.correctPrice,
+          ),
+        if (draft.advance case final a?)
+          InfoLabel(
+            icon: Icons.payments_rounded,
+            label: context.t(T.advanceLabel),
+            value: Rupees.format(a),
+            onTap: flow.correctAdvance,
           ),
         ..._measureLabels(flow),
       ],
@@ -637,6 +668,12 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
         label: context.t(T.delivery),
         value: flow.draft.deliveryDate!.full(context.lang),
       ),
+      if (flow.mobile case final m?)
+        InfoLabel(
+          icon: Icons.phone_rounded,
+          label: context.t(T.mobileLabel),
+          value: _spaced(m),
+        ),
       TailorButton(
         icon: Icons.edit_rounded,
         label: context.t(T.change),

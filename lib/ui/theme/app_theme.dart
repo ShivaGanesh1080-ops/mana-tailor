@@ -74,7 +74,7 @@ ThemeData buildTheme() {
     fontFamilyFallback: AppText.bodyOthers,
     scaffoldBackgroundColor: AppColors.ivory,
     pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {TargetPlatform.android: _QuietFade()},
+      builders: {TargetPlatform.android: _QuickSlide()},
     ),
   );
   return base.copyWith(
@@ -85,12 +85,18 @@ ThemeData buildTheme() {
   );
 }
 
-/// A short fade, or nothing at all with reduced motion.
-class _QuietFade extends PageTransitionsBuilder {
-  const _QuietFade();
+/// The new page slides in, or simply appears with reduced motion. Fading a
+/// whole page would make the phone draw everything twice.
+class _QuickSlide extends PageTransitionsBuilder {
+  const _QuickSlide();
+
+  static final _in = Tween(
+    begin: const Offset(1, 0),
+    end: Offset.zero,
+  ).chain(CurveTween(curve: Curves.easeOutCubic));
 
   @override
-  Duration get transitionDuration => const Duration(milliseconds: 200);
+  Duration get transitionDuration => const Duration(milliseconds: 180);
 
   @override
   Widget buildTransitions<T>(
@@ -101,5 +107,8 @@ class _QuietFade extends PageTransitionsBuilder {
     Widget child,
   ) => MediaQuery.disableAnimationsOf(context)
       ? child
-      : FadeTransition(opacity: animation, child: child);
+      : SlideTransition(
+          position: animation.drive(_in),
+          child: RepaintBoundary(child: child),
+        );
 }

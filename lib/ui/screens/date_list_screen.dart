@@ -38,6 +38,7 @@ class _DateListScreenState extends State<DateListScreen> {
     ];
     String month(int ahead) => _firstOf(ahead).monthName(lang);
     return PageFrame(
+      lazy: true,
       key: ValueKey(_monthsAhead),
       body: [
         Heading('${month(_monthsAhead)} ${first.year}'),

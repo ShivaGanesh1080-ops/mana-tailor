@@ -1,5 +1,7 @@
 import 'package:flutter/widgets.dart';
 
+import '../config/app_config.dart';
+import '../core/voice/spoken.dart';
 import '../data/models.dart';
 import '../data/repositories/repositories.dart';
 import '../flow/order_draft.dart';
@@ -38,6 +40,9 @@ class AppState extends ChangeNotifier {
 
   /// Language of the screen and of the voice.
   Lang lang = Lang.te;
+  FractionStyle fractionStyle = FractionStyle.words;
+  int dayLimit = AppConfig.defaultDayLimit;
+  Spoken get spoken => Spoken(lang, fractionStyle);
   bool voiceIntroSeen = false;
   ListenReadiness? listen;
   SpeakReadiness? speak;
@@ -47,6 +52,12 @@ class AppState extends ChangeNotifier {
 
   Future<void> load() async {
     lang = Lang.fromCode(await settings.read(SettingKeys.language));
+    fractionStyle = FractionStyle.fromCode(
+      await settings.read(SettingKeys.fractionStyle),
+    );
+    dayLimit =
+        int.tryParse(await settings.read(SettingKeys.dayLimit) ?? '') ??
+        AppConfig.defaultDayLimit;
     voiceIntroSeen = await settings.read(SettingKeys.voiceIntroSeen) == '1';
     await _recoverPhoto();
   }
@@ -94,6 +105,18 @@ class AppState extends ChangeNotifier {
     await checkVoice();
   }
 
+  Future<void> setFractionStyle(FractionStyle value) async {
+    fractionStyle = value;
+    notifyListeners();
+    await settings.write(SettingKeys.fractionStyle, value.name);
+  }
+
+  Future<void> setDayLimit(int value) async {
+    dayLimit = value.clamp(1, 99);
+    notifyListeners();
+    await settings.write(SettingKeys.dayLimit, '$dayLimit');
+  }
+
   Future<void> markVoiceIntroSeen() async {
     voiceIntroSeen = true;
     await settings.write(SettingKeys.voiceIntroSeen, '1');
@@ -124,6 +147,8 @@ class AppState extends ChangeNotifier {
     listenReadiness: listen ?? ListenReadiness.notInstalled,
     now: now,
     lang: lang,
+    fractionStyle: fractionStyle,
+    dayLimit: dayLimit,
     resume: resume,
     onSaved: onSaved,
   );
@@ -183,4 +208,5 @@ class AppScope extends InheritedNotifier<AppState> {
 extension AppContext on BuildContext {
   Lang get lang => AppScope.of(this).lang;
   String t(Msg message) => message.of(lang);
+  Spoken get spoken => AppScope.of(this).spoken;
 }

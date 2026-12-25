@@ -203,6 +203,7 @@ class SqliteOrderRepository implements OrderRepository {
           'delivery_date': date,
         });
         await _writeMeasurements(tx, orderId, input);
+        await _writeExtras(tx, orderId, customerId, input);
         await _writeTranscripts(tx, orderId, transcripts);
         await _app.insert(tx, 'delivery_date_history', {
           'order_id': orderId,
@@ -240,6 +241,7 @@ class SqliteOrderRepository implements OrderRepository {
       await _dropUnusedCustomer(tx, old['customer_id']! as String);
     }
     await _writeMeasurements(tx, orderId, input);
+    await _writeExtras(tx, orderId, customerId, input);
     await _writeTranscripts(tx, orderId, newTranscripts);
     if (old['delivery_date'] != date) {
       await _app.insert(tx, 'delivery_date_history', {
@@ -320,6 +322,36 @@ class SqliteOrderRepository implements OrderRepository {
     }
   }
 
+  Future<void> _writeExtras(
+    DatabaseExecutor tx,
+    String orderId,
+    String customerId,
+    OrderInput input,
+  ) async {
+    if (input.mobile case final m?) {
+      await _app.update(tx, 'customers', customerId, {'mobile': m});
+    }
+    if (input.price != null || input.designNote != null) {
+      await _app.update(tx, 'orders', orderId, {
+        'price_rupees': ?input.price,
+        'design_note': ?input.designNote,
+      });
+    }
+    if (input.advance case final a?) {
+      await _writeAdvance(tx, orderId, a, input.advancePaidOn!);
+    }
+  }
+
+  @override
+  Future<int> openOn(CalendarDate day, {String? except}) async =>
+      Sqflite.firstIntValue(
+        await _app.db.rawQuery(
+          "SELECT COUNT(*) FROM orders WHERE shop_id = ? AND "
+          "delivery_date = ? AND status != 'delivered' AND id != ?",
+          [_app.shopId, day.toIso(), except ?? ''],
+        ),
+      )!;
+
   Future<void> _writeTranscripts(
     DatabaseExecutor tx,
     String orderId,
@@ -350,28 +382,30 @@ class SqliteOrderRepository implements OrderRepository {
 
   @override
   Future<void> setAdvance(String orderId, int rupees, CalendarDate paidOn) =>
-      _app.db.transaction((tx) async {
-        final old = await tx.query(
-          'payments',
-          where: "order_id = ? AND kind = 'advance'",
-          whereArgs: [orderId],
-        );
-        final values = {'amount_rupees': rupees, 'paid_on': paidOn.toIso()};
-        if (old.isEmpty) {
-          await _app.insert(tx, 'payments', {
-            'order_id': orderId,
-            'kind': 'advance',
-            ...values,
-          });
-        } else {
-          await _app.update(
-            tx,
-            'payments',
-            old.single['id']! as String,
-            values,
-          );
-        }
+      _app.db.transaction((tx) => _writeAdvance(tx, orderId, rupees, paidOn));
+
+  Future<void> _writeAdvance(
+    DatabaseExecutor tx,
+    String orderId,
+    int rupees,
+    CalendarDate paidOn,
+  ) async {
+    final old = await tx.query(
+      'payments',
+      where: "order_id = ? AND kind = 'advance'",
+      whereArgs: [orderId],
+    );
+    final values = {'amount_rupees': rupees, 'paid_on': paidOn.toIso()};
+    if (old.isEmpty) {
+      await _app.insert(tx, 'payments', {
+        'order_id': orderId,
+        'kind': 'advance',
+        ...values,
       });
+    } else if (old.single['amount_rupees'] != rupees) {
+      await _app.update(tx, 'payments', old.single['id']! as String, values);
+    }
+  }
 
   @override
   Future<void> addPhoto(String orderId, PhotoKind kind, String fileName) =>

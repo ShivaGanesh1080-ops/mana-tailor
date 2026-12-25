@@ -6,6 +6,32 @@ enum YesNo { yes, no }
 
 /// Short fixed answers: yes / no, first / second, phone digits.
 abstract final class AnswerParser {
+  /// "Confirm it": also ends an order said in one go.
+  static const confirmWords = {
+    'కన్ఫర్మ్', 'కన్ఫర్మ', 'కన్ఫామ్', 'కన్ఫార్మ్', 'కంఫర్మ్', 'కన్ఫం', //
+    'confirm', 'confirmed', 'సేవ్', 'save', 'పక్కా', 'ఖాయం',
+    'कन्फर्म', 'कंफर्म', 'सेव', 'पक्का',
+    'கன்பார்ம்', 'கன்ஃபார்ம்', 'கன்பர்ம்', 'கன்ஃபர்ம்', 'சேவ்',
+  };
+
+  /// "do", "please": no meaning of their own after [confirmWords].
+  static const doWords = {
+    'చెయ్', 'చేయ్', 'చెయ్యి', 'చేయి', 'చేయండి', 'చెయ్యండి', 'చేసెయ్', //
+    'చేసేయ్', 'చేసెయ్యి', 'చేసేయండి', 'చేసెయ్యండి', 'చేసుకో', 'చేద్దాం',
+    'chey', 'cheyyi', 'do', 'it', 'please', 'ప్లీజ్',
+    'कर', 'करो', 'करना', 'करें', 'दो', 'दीजिए', 'कीजिए', 'कर दो',
+    'பண்ணு', 'பண்ணுங்க', 'பண்ணுங்கள்', 'செய்', 'செய்யுங்கள்',
+  };
+  static final _do = Tokenizer.words(doWords);
+  static final _changeWords = Tokenizer.words(const {
+    'మార్పు', 'మార్పులు', 'మార్పులేవీ', 'changes', 'बदलाव', 'மாற்றம்', //
+    'மாற்றங்கள்',
+  });
+  static final _nothing = Tokenizer.words(const {
+    'లేదు', 'లేవు', 'వద్దు', 'లేదండి', 'లేవండి', 'no', 'నో', 'नहीं', //
+    'नही', 'இல்லை', 'இல்ல',
+  });
+
   static final _yes = Tokenizer.words(const {
     'సరే', 'సరేనండి', 'అవును', 'అవునండి', 'ఓకే', 'ఓకె', 'కరెక్ట్', 'కరెక్టే', //
     'సరైనది', 'సరిగ్గా', 'సరిపోయింది', 'ఎస్', 'yes', 'ok', 'okay', 'correct',
@@ -21,6 +47,7 @@ abstract final class AnswerParser {
     'ஓகே',
     'கரெக்ட்',
     'சரிதான்',
+    ...confirmWords,
   });
   static final _no = Tokenizer.words(const {
     'కాదు',
@@ -73,17 +100,24 @@ abstract final class AnswerParser {
         .where((t) => !_polite.contains(t))
         .toList();
     if (tokens.isEmpty) return null;
+    // "మార్పులు ఏమీ లేవు": nothing to change, so it is right.
+    if (tokens.any(_changeWords.contains) && tokens.any(_nothing.contains)) {
+      return YesNo.yes;
+    }
+    // "కన్ఫర్మ్ చెయ్యి"
+    if (_yes.contains(tokens.first)) tokens.removeWhere(_do.contains);
     if (tokens.every(_yes.contains)) return YesNo.yes;
     if (tokens.every(_no.contains)) return YesNo.no;
     return null;
   }
 
-  /// "కాదు, నడుము ముప్పై" -> "నడుము ముప్పై". Null if it does not start with
-  /// a clear no, or nothing follows.
-  static String? afterNo(String text) {
+  /// "కాదు, నడుము ముప్పై" and "అవును, నడుము ముప్పై" -> "నడుము ముప్పై". Null
+  /// if it does not start with a clear answer, or nothing follows.
+  static String? afterAnswer(String text) {
     final tokens = Tokenizer.tokens(text);
     var i = 0;
-    while (i < tokens.length && _no.contains(tokens[i])) {
+    while (i < tokens.length &&
+        (_no.contains(tokens[i]) || _yes.contains(tokens[i]))) {
       i++;
     }
     return i == 0 || i == tokens.length ? null : tokens.sublist(i).join(' ');
@@ -116,8 +150,17 @@ abstract final class AnswerParser {
     return a ? 0 : 1;
   }
 
-  static final _fillersForDigits = Tokenizer.words(const {
-    'నంబర్', 'నెంబర్', 'ఫోన్', 'మొబైల్', 'number', 'phone', 'mobile', //
+  static final phoneWords = Tokenizer.words(const {
+    'నంబర్',
+    'నెంబర్',
+    'నెంబరు',
+    'నంబరు',
+    'ఫోన్',
+    'మొబైల్',
+    'సెల్',
+    'number',
+    'phone',
+    'mobile', //
     'नंबर', 'फोन', 'मोबाइल', 'நம்பர்', 'எண்', 'போன்', 'மொபைல்',
   });
 
@@ -129,7 +172,7 @@ abstract final class AnswerParser {
     var i = 0;
     while (i < tokens.length) {
       final t = tokens[i];
-      if (_fillersForDigits.contains(t)) {
+      if (phoneWords.contains(t)) {
         i++;
       } else if (RegExp(r'^\d+$').hasMatch(t)) {
         out.write(t);

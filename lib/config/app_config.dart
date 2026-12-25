@@ -18,6 +18,9 @@ abstract final class AppConfig {
   /// Largest rupee amount accepted for one order.
   static const int maxRupees = 1000000;
 
+  /// Orders for one day before the app warns; can be changed in Settings.
+  static const int defaultDayLimit = 5;
+
   /// The tape picker goes from 0 to this many inches.
   static const int tapeMaxInches = 80;
 }

@@ -86,9 +86,9 @@ void main() {
     final spoken = Spoken(lang);
     test('${lang.name}: spoken measurements are read back the same', () {
       for (var v = 2; v <= 640; v++) {
-        // Telugu, Hindi and Tamil say odd eighths as "x parts of eight".
-        if (v.isOdd && lang != Lang.en) continue;
-        final text = spoken.measurement(v);
+        // Tamil says odd eighths as "x parts of eight".
+        if (v.isOdd && lang == Lang.ta) continue;
+        final text = spoken.measurement(v).replaceAll(' ఇంచు', '');
         expect(read(text), v, reason: text);
       }
     });
@@ -175,8 +175,8 @@ void main() {
     expect(AnswerParser.yesNo('సరేనా'), null);
     expect(AnswerParser.yesNo('నడుము'), null);
     expect(AnswerParser.yesNo(''), null);
-    expect(AnswerParser.afterNo('కాదు నడుము 30'), 'నడుము 30');
-    expect(AnswerParser.afterNo('నడుము 30'), null);
+    expect(AnswerParser.afterAnswer('కాదు నడుము 30'), 'నడుము 30');
+    expect(AnswerParser.afterAnswer('నడుము 30'), null);
     expect(AnswerParser.firstOrSecond('మొదటిది'), 0);
     expect(AnswerParser.firstOrSecond('రెండోది'), 1);
     expect(AnswerParser.firstOrSecond('మొదటిది రెండోది'), null);

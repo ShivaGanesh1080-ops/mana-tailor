@@ -68,7 +68,7 @@ void main() {
       await say('8');
       expect(flow.step, OrderStep.review);
       expect(h.output.spoken.last, contains(chest[lang]));
-      expect(h.output.spoken.last, contains(T.askOk.of(lang)));
+      expect(h.output.spoken.last, contains(T.askConfirm.of(lang)));
 
       await say(w.no);
       await say(waist[lang]!);

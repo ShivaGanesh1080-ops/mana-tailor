@@ -18,6 +18,7 @@ abstract final class Tokenizer {
   static final _thousands = RegExp(
     r'(?<![\d,])\d{1,3}(?:,\d{2})*,\d{3}(?![\d,])',
   );
+  static final _loosePart = RegExp(r'(\d)\s*/\s*(\d)'); // "1 / 8"
   static final _token = RegExp(
     r'\d+(?:[./\-]\d+)+|\d+|[\u0C00-\u0C65\u0C70-\u0C7F]+|'
     r'[\u0900-\u0963\u0970-\u097F]+|[\u0B80-\u0BE5]+|[a-z]+',
@@ -59,6 +60,7 @@ abstract final class Tokenizer {
         .replaceAll('\u0BC6\u0BBE', '\u0BCA')
         .replaceAll('\u0BC7\u0BBE', '\u0BCB')
         .replaceAllMapped(_thousands, (m) => m[0]!.replaceAll(',', ''))
+        .replaceAllMapped(_loosePart, (m) => '${m[1]}/${m[2]}')
         .replaceAll(RegExp(r'\s+'), ' ')
         .trim();
   }

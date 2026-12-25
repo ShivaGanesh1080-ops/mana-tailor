@@ -16,6 +16,7 @@ import 'services/photo_store.dart';
 import 'services/voice.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/buttons.dart';
+import 'ui/widgets/fabric.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,6 +45,7 @@ void main() {
 }
 
 Future<AppState> _open() async {
+  await FabricArt.prepare();
   final db = await AppDatabase.open(
     factory: databaseFactory,
     path: p.join(await getDatabasesPath(), 'mana_tailor.db'),

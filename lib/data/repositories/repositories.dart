@@ -46,6 +46,9 @@ abstract interface class OrderRepository {
     List<Transcript> newTranscripts,
   );
 
+  /// Orders for [day] that are not yet delivered.
+  Future<int> openOn(CalendarDate day, {String? except});
+
   Future<void> addTranscripts(String orderId, List<Transcript> transcripts);
   Future<void> setDesignNote(String orderId, String note);
   Future<void> setPrice(String orderId, int rupees);
@@ -69,6 +72,8 @@ abstract interface class SettingsRepository {
 abstract final class SettingKeys {
   static const language = 'language';
   static const voiceIntroSeen = 'voice_intro_seen';
+  static const fractionStyle = 'fraction_style';
+  static const dayLimit = 'day_limit';
   static const orderDraft = 'order_draft';
   static const pendingPhoto = 'pending_photo';
 }

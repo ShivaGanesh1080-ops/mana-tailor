@@ -273,8 +273,51 @@ class DateParser {
         const DateParse.failed(DateProblem.notUnderstood);
   }
 
+  /// Whether every word here belongs to a date, and the first one is a day, a
+  /// month or a number. Used to find a date inside a longer sentence.
+  static bool isDatePhrase(List<String> raw) {
+    final t = _join(raw);
+    bool starts(String w) =>
+        _tomorrow.contains(w) ||
+        _dayAfter.contains(w) ||
+        _todayWords.contains(w) ||
+        _meansADate(w) ||
+        _ordinalDay(w) != null;
+    // "28" or "7.5" alone is a measurement or an amount, never a date.
+    bool names(String w) =>
+        starts(w) &&
+            !NumberParser.isNumberStart([w], 0) &&
+            !_shortNumeric.hasMatch(w) &&
+            !_hyphenRange.hasMatch(w) ||
+        _dateWords.contains(w);
+    return t.isNotEmpty &&
+        starts(t.first) &&
+        t.any(names) &&
+        t.every(
+          (w) =>
+              starts(w) ||
+              _dateWords.contains(w) ||
+              _ordinals.contains(w) ||
+              _rangeWords.contains(w) ||
+              _fillers.contains(w),
+        );
+  }
+
+  /// "ఇవ్వాలి", "డెలివరీ": said around a date, with no day of their own.
+  static bool isDateFiller(String word) => _fillers.contains(word);
+
+  /// "అవ్వలేదు": something was not finished.
+  static bool saysNotDone(List<String> tokens) => tokens.any(_notDone.contains);
+
   /// Joins split words, and drops an opening "… today … not finished" part.
-  List<String> _prepare(List<String> raw) {
+  static List<String> _prepare(List<String> raw) {
+    final joined = _join(raw);
+    final notDone = joined.lastIndexWhere(_notDone.contains);
+    if (notDone >= 0) return joined.sublist(notDone + 1);
+    return joined;
+  }
+
+  static List<String> _join(List<String> raw) {
     final joined = <String>[];
     for (var i = 0; i < raw.length; i++) {
       final next = i + 1 < raw.length ? raw[i + 1] : null;
@@ -299,8 +342,6 @@ class DateParser {
       }
       joined.add(raw[i]);
     }
-    final notDone = joined.lastIndexWhere(_notDone.contains);
-    if (notDone >= 0) return joined.sublist(notDone + 1);
     return joined;
   }
 
@@ -328,7 +369,7 @@ class DateParser {
     return DateParse.dates(found.toList()..sort());
   }
 
-  bool _meansADate(String w) =>
+  static bool _meansADate(String w) =>
       _weekdayOf(w) != null ||
       _monthOf(w) != null ||
       _dayWords.contains(w) ||

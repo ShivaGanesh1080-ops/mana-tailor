@@ -2,7 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
-import '../../flow/order_flow_controller.dart';
+import '../../flow/conversation.dart';
 import '../../l10n/texts.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
@@ -23,7 +23,7 @@ class VoicePanel extends StatelessWidget {
 
   final VoicePhase phase;
   final ValueListenable<double> level;
-  final String partial;
+  final ValueListenable<String> partial;
   final bool available;
   final VoidCallback onMic;
   final bool large;
@@ -53,12 +53,15 @@ class VoicePanel extends StatelessWidget {
     );
     final words = Semantics(
       liveRegion: true,
-      child: Words(
-        partial.isEmpty ? context.t(status) : '“$partial”',
-        textAlign: large ? TextAlign.center : TextAlign.start,
-        style: partial.isEmpty
-            ? AppText.body.copyWith(color: AppColors.inkSoft)
-            : AppText.label.copyWith(color: AppColors.peacock),
+      child: ValueListenableBuilder(
+        valueListenable: partial,
+        builder: (context, heard, _) => Words(
+          heard.isEmpty ? context.t(status) : '“$heard”',
+          textAlign: large ? TextAlign.center : TextAlign.start,
+          style: heard.isEmpty
+              ? AppText.body.copyWith(color: AppColors.inkSoft)
+              : AppText.label.copyWith(color: AppColors.peacock),
+        ),
       ),
     );
     if (large) {

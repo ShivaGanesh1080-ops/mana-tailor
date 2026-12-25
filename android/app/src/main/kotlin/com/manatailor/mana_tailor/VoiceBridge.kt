@@ -192,7 +192,7 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
         )
     }
 
-    private fun recognizeIntent(locale: String, hints: List<String>) =
+    private fun recognizeIntent(locale: String, hints: List<String>, silence: Int = 1500) =
         Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(
                 RecognizerIntent.EXTRA_LANGUAGE_MODEL,
@@ -202,13 +202,13 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
             putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, activity.packageName)
             putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
             putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-            // Elderly speakers pause; recognisers may ignore these.
+            // Longer where people stop to read a tape; recognisers may ignore these.
             putExtra(
-                RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2500
+                RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, silence
             )
             putExtra(
                 RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS,
-                2500
+                silence
             )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && hints.isNotEmpty()) {
                 putStringArrayListExtra(
@@ -227,7 +227,8 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
             call.argument<Int>("id")!!,
             recognizeIntent(
                 call.argument<String>("locale")!!,
-                call.argument<List<String>>("hints") ?: emptyList()
+                call.argument<List<String>>("hints") ?: emptyList(),
+                call.argument<Int>("silence") ?: 1500
             ),
             result
         ).also { it.start() }

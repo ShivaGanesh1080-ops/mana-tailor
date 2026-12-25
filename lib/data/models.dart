@@ -128,6 +128,11 @@ class OrderInput {
     required this.values,
     required this.deliveryDate,
     this.customerId,
+    this.mobile,
+    this.price,
+    this.advance,
+    this.advancePaidOn,
+    this.designNote,
   });
 
   /// An existing customer chosen by touch or voice; null means "new name".
@@ -138,6 +143,13 @@ class OrderInput {
   /// field code -> value.
   final Map<String, MeasuredValue> values;
   final CalendarDate deliveryDate;
+
+  /// Null means "not said", never "remove it".
+  final String? mobile;
+  final int? price;
+  final int? advance;
+  final CalendarDate? advancePaidOn;
+  final String? designNote;
 }
 
 class OrderSummary {

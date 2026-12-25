@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../core/rupees.dart';
-import '../../core/voice/spoken.dart';
 import '../../data/models.dart';
 import '../../l10n/texts.dart';
 import '../../services/voice.dart';
@@ -49,7 +48,7 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
   Future<void> _read(OrderDetails d) async {
     final o = d.summary;
     final lang = AppScope.read(context).lang;
-    final spoken = Spoken(lang);
+    final spoken = AppScope.read(context).spoken;
     await _voice.stop();
     await _voice.speak(
       lang,

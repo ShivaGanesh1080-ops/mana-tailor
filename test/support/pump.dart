@@ -119,6 +119,12 @@ extension AppTester on WidgetTester {
     await wait();
   }
 
+  /// The phone's own Back.
+  Future<void> goBack() async {
+    await binding.handlePopRoute();
+    await wait();
+  }
+
   /// The home list only builds what is near the screen.
   Future<void> homeTop() async {
     await drag(find.byType(ListView), const Offset(0, 6000));

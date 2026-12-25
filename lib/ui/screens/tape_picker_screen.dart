@@ -207,13 +207,9 @@ class _TapePickerScreenState extends State<TapePickerScreen> {
             child: DecoratedBox(
               decoration: const BoxDecoration(
                 color: AppColors.tape,
-                boxShadow: [
-                  BoxShadow(
-                    color: Color(0x444B0A1F),
-                    blurRadius: 6,
-                    offset: Offset(0, 3),
-                  ),
-                ],
+                border: Border.symmetric(
+                  horizontal: BorderSide(color: Color(0x664B0A1F), width: 2),
+                ),
               ),
               child: NotificationListener<ScrollEndNotification>(
                 onNotification: _onScrollEnd,

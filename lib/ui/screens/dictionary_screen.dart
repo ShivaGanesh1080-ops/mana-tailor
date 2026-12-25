@@ -70,6 +70,7 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
 
   @override
   Widget build(BuildContext context) => PageFrame(
+    lazy: true,
     body: [
       Heading(context.t(T.teachWords)),
       for (final t in _targets)

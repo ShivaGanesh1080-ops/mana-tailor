@@ -8,6 +8,7 @@ import '../core/rupees.dart';
 import '../core/voice/answer_parser.dart';
 import '../core/voice/date_parser.dart';
 import '../core/voice/measurement_parser.dart';
+import '../core/voice/order_sentence.dart';
 import '../core/voice/phrase_dictionary.dart';
 import '../core/voice/spoken.dart';
 import '../core/voice/tokenizer.dart';
@@ -17,6 +18,7 @@ import '../l10n/lang.dart';
 import '../l10n/msg.dart';
 import '../l10n/texts.dart';
 import '../services/voice.dart';
+import 'conversation.dart';
 import 'order_draft.dart';
 
 enum OrderStep {
@@ -36,8 +38,6 @@ enum OrderStep {
   finished,
 }
 
-enum VoicePhase { idle, speaking, listening }
-
 /// A value outside the usual range, waiting for a touch.
 class RangeQuestion {
   const RangeQuestion(this.field, this.eighths, this.source);
@@ -49,7 +49,7 @@ class RangeQuestion {
 /// Runs the whole conversation for one order. Everything voice can do here
 /// has a matching method for touch, and voice never fills in a value that was
 /// not completely clear.
-class OrderFlowController extends ChangeNotifier {
+class OrderFlowController extends Conversation {
   OrderFlowController({
     required this.orders,
     required this.customers,
@@ -57,13 +57,15 @@ class OrderFlowController extends ChangeNotifier {
     required this.settings,
     required this.garments,
     required List<DictionaryWord> words,
-    required this.input,
-    required this.output,
-    required this.listenReadiness,
+    required super.input,
+    required super.output,
+    required super.listenReadiness,
     required this.now,
-    this.lang = Lang.te,
+    super.lang = Lang.te,
+    super.fractionStyle = FractionStyle.words,
+    super.pauseBeforeListening,
+    this.dayLimit = AppConfig.defaultDayLimit,
     this.onSaved,
-    this.pauseBeforeListening = const Duration(milliseconds: 250),
     OrderDraft? resume,
   }) : draft = resume ?? OrderDraft() {
     _setWords(words);
@@ -74,34 +76,17 @@ class OrderFlowController extends ChangeNotifier {
   final DictionaryRepository dictionary;
   final SettingsRepository settings;
   final List<Garment> garments;
-  final SpeechInput input;
-  final SpeechOutput output;
   final DateTime Function() now;
 
-  /// Language used for speaking and listening.
-  final Lang lang;
-  late final _spoken = Spoken(lang);
-  String _t(Msg message) => message.of(lang);
+  /// More open orders than this on one day brings a warning.
+  final int dayLimit;
 
   /// Called at the moment an order is stored (for the vibration).
   final VoidCallback? onSaved;
 
-  /// Lets the speaker's echo die away before the microphone opens.
-  final Duration pauseBeforeListening;
-
-  ListenReadiness listenReadiness;
   final OrderDraft draft;
 
   OrderStep step = OrderStep.name;
-  VoicePhase phase = VoicePhase.idle;
-  Msg prompt = T.askName;
-
-  /// A problem or hint shown under the prompt.
-  Msg? notice;
-
-  /// Live text while listening.
-  String partial = '';
-  final ValueNotifier<double> level = ValueNotifier(0);
 
   List<Customer> matches = const [];
 
@@ -122,28 +107,29 @@ class OrderFlowController extends ChangeNotifier {
   String? pendingText;
   int? pendingRupees;
 
-  String? mobile;
-  String? designNote;
-  int? price;
-  int? advance;
+  String? get mobile => draft.mobile;
+  String? get designNote => draft.designNote;
+  int? get price => draft.price;
+  int? get advance => draft.advance;
   final List<({PhotoKind kind, String fileName})> photos = [];
 
   late PhraseDictionary _fields;
   late PhraseDictionary _garmentWords;
   late List<DictionaryWord> _words;
-  var _turn = 0;
-  var _silences = 0;
-  var _unclear = 0;
-  var _disposed = false;
   var _savedTranscripts = 0;
 
-  /// Off after a failure such as no internet, so the same problem is not
-  /// repeated at every question. The mic button turns it on again.
-  var _autoListen = true;
+  /// Said before the next question: something in a long sentence that has to be
+  /// asked again.
+  Msg? _missed;
+
+  /// Measurements said before the garment was known.
+  OrderSentence? _waitingMeasures;
+
+  /// True while changing one thing from the review, to come back to it.
+  var _returnToReview = false;
   Future<void> _draftWrites = Future.value();
 
   bool get isSaved => orderId != null;
-  bool get canListen => listenReadiness.canTry;
   CalendarDate get today => CalendarDate.fromDateTime(now());
 
   void _setWords(List<DictionaryWord> words) {
@@ -156,195 +142,176 @@ class OrderFlowController extends ChangeNotifier {
     _garmentWords = of(WordKind.garment);
   }
 
-  @override
-  void dispose() {
-    _disposed = true;
-    _turn++;
-    unawaited(output.stop());
-    unawaited(input.cancel());
-    level.dispose();
-    super.dispose();
-  }
-
-  void _changed() {
-    if (!_disposed) notifyListeners();
-  }
-
   // ------------------------------------------------------------ conversation
 
   /// Starts, or carries on from the first unanswered question.
   Future<void> start() {
     if (draft.name.isEmpty) return _goName();
     if (draft.garment == null) return _goGarment();
-    if (draft.missing.isNotEmpty) return _goMeasure();
-    return _goReview();
-  }
-
-  /// Shows [message], says it (or [say]), then listens if possible.
-  Future<void> _ask(
-    Msg message, {
-    String? say,
-    Msg? problem,
-    bool listen = true,
-  }) async {
-    final turn = ++_turn;
-    prompt = message;
-    notice = problem;
-    partial = '';
-    phase = VoicePhase.speaking;
-    _changed();
-    unawaited(input.cancel());
-    await output.stop();
-    final words = say ?? _t(message);
-    await output.speak(lang, problem == null ? words : '${_t(problem)} $words');
-    if (turn != _turn) return;
-    if (listen && canListen && _autoListen) {
-      await Future<void>.delayed(pauseBeforeListening);
-      if (turn != _turn) return;
-      await _listen(turn);
-    } else {
-      phase = VoicePhase.idle;
-      _changed();
-    }
-  }
-
-  Future<void> _listen(int turn) async {
-    phase = VoicePhase.listening;
-    partial = '';
-    level.value = 0;
-    _changed();
-    final stepWhenAsked = step;
-    final heard = await input.listen(
-      lang,
-      hints: _hints(),
-      onPartial: (text) {
-        if (turn != _turn) return;
-        partial = text;
-        _changed();
-      },
-      onLevel: (v) {
-        if (turn == _turn) level.value = v;
-      },
-    );
-    if (turn != _turn) return;
-    level.value = 0;
-    phase = VoicePhase.idle;
-    final failure = heard.failure;
-    if (failure != null) {
-      await _onListenFailure(failure);
-      return;
-    }
-    _silences = 0;
-    partial = heard.text;
-    draft.transcripts.add(
-      Transcript(
-        step: stepWhenAsked.name,
-        text: heard.text,
-        otherGuesses: heard.others,
-        heardAt: now(),
-      ),
-    );
-    _persist();
-    _changed();
-    await _onHeard(heard.text);
-  }
-
-  Future<void> _onListenFailure(ListenFailure failure) async {
-    switch (failure) {
-      case ListenFailure.nothingHeard:
-        _silences++;
-        if (_silences == 1) {
-          await _ask(prompt, say: '', problem: T.notHeard);
-        } else {
-          _rest(T.useTouch);
-        }
-      case ListenFailure.permission:
-        listenReadiness = ListenReadiness.needsPermission;
-        await _explain(T.micNotAllowed);
-      case ListenFailure.notInstalled:
-        listenReadiness = ListenReadiness.notInstalled;
-        await _explain(T.listenNotInstalled);
-      case ListenFailure.languageMissing:
-        listenReadiness = ListenReadiness.languageMissing;
-        await _explain(T.listenNoLanguage);
-      case ListenFailure.noInternet:
-        _autoListen = false;
-        await _explain(T.noInternet);
-      case ListenFailure.busy || ListenFailure.failed:
-        _autoListen = false;
-        await _explain(T.voiceFailed);
-      case ListenFailure.cancelled:
-        _rest(null);
-    }
-  }
-
-  /// Says what is wrong once and then waits for touch.
-  Future<void> _explain(Msg problem) =>
-      _ask(prompt, say: '', problem: problem, listen: false);
-
-  void _rest(Msg? message) {
-    phase = VoicePhase.idle;
-    notice = message;
-    _changed();
-  }
-
-  /// Asks the same thing again. After three tries in a row it stops talking
-  /// and leaves the choice to touch.
-  Future<void> _again(Msg problem, {Msg? ask, String? say}) {
-    _unclear++;
-    final question = ask ?? prompt;
-    if (_unclear >= 3) {
-      _unclear = 0;
-      prompt = question;
-      return _ask(
-        question,
-        say: _t(T.useTouch),
-        problem: problem,
-        listen: false,
-      );
-    }
-    return _ask(question, say: say, problem: problem);
-  }
-
-  /// The mic button: start, or finish what is being said.
-  Future<void> micPressed() async {
-    if (phase == VoicePhase.listening) {
-      await input.stop();
-      return;
-    }
-    final turn = ++_turn;
-    _silences = 0;
-    _autoListen = true;
-    await output.stop();
-    if (!canListen) {
-      listenReadiness = await input.requestPermission(lang);
-      if (turn != _turn) return;
-      if (!canListen) {
-        notice = switch (listenReadiness) {
-          ListenReadiness.notInstalled => T.listenNotInstalled,
-          ListenReadiness.languageMissing => T.listenNoLanguage,
-          _ => T.micNotAllowed,
-        };
-        phase = VoicePhase.idle;
-        _changed();
-        return;
+    if (rangeQuestion != null || unknownWord != null) {
+      final word = unknownWord;
+      if (step != OrderStep.review && step != OrderStep.correct) {
+        _enter(OrderStep.measure);
+        unknownWord = word;
       }
+      return _askAboutHeard()!;
     }
-    notice = null;
-    if (turn == _turn) await _listen(turn);
+    if (_readBackSoon) _skipUnmentioned();
+    final missing = draft.missing;
+    if (missing.isEmpty) return _goReview();
+    if (_unclearFields.isEmpty) return _goMeasure();
+    _enter(OrderStep.measure);
+    asking = missing.first;
+    return ask(_howMuch(missing.first), problem: _takeMissed());
   }
 
-  /// Called when a finger takes over, or the app goes to the background.
-  void quiet() {
-    _turn++;
-    phase = VoicePhase.idle;
-    partial = '';
-    unawaited(output.stop());
-    unawaited(input.cancel());
-    _changed();
+  // -------------------------------------------------- everything in one go
+
+  /// An order said in one long sentence, or more facts than were asked for.
+  /// Null when it was just an ordinary answer.
+  Future<void>? _heardSentence(String text) {
+    final reviewing = step == OrderStep.review || step == OrderStep.correct;
+    if (step.index > OrderStep.delivery.index ||
+        step == OrderStep.customerMatch ||
+        step == OrderStep.delivery && dateOptions.isNotEmpty) {
+      return null;
+    }
+    final s = OrderSentence.parse(
+      reviewing ? AnswerParser.afterAnswer(text) ?? text : text,
+      fields: _fields,
+      garments: _garmentWords,
+      today: today,
+      nameFirst: step == OrderStep.name,
+    );
+    final several = switch (step) {
+      OrderStep.name =>
+        s.garment != null ||
+            s.hasMeasures ||
+            s.hasExtras ||
+            s.problems.contains(SentenceProblem.garment),
+      OrderStep.garment => s.name != null || s.hasMeasures || s.hasExtras,
+      OrderStep.measure => s.name != null || s.hasExtras || s.confirm,
+      OrderStep.delivery =>
+        s.hasMeasures ||
+            s.mobile != null ||
+            s.price != null ||
+            s.advance != null,
+      _ => s.name != null || s.hasExtras || s.confirm && s.hasMeasures,
+    };
+    return several ? _useSentence(s) : null;
   }
 
-  List<String> _hints() => switch (step) {
+  Future<void> _useSentence(OrderSentence s) async {
+    final mine = ++turn;
+    unclearCount = 0;
+    if (s.name case final name? when name != draft.name) {
+      final found = await _rename(name);
+      if (mine != turn) return;
+      // The same name and the same number is the same person.
+      final same = [
+        for (final c in found)
+          if (s.mobile != null && c.mobile == s.mobile) c,
+      ];
+      if (same.length == 1) {
+        draft.customer = same.single;
+      } else {
+        matches = found;
+      }
+    } else {
+      matches = const [];
+    }
+    if (draft.garment == null || step == OrderStep.garment) {
+      final garment = garments.where((g) => g.code == s.garment).firstOrNull;
+      if (garment != null) _setGarment(garment);
+    }
+    _readBackSoon |= s.confirm;
+    final missed = <Msg>[
+      if (s.problems.contains(SentenceProblem.mobile)) T.mobileMissed,
+      if (s.problems.contains(SentenceProblem.date)) T.dateMissed,
+      if (s.problems.contains(SentenceProblem.money)) T.moneyMissed,
+    ];
+    if (draft.garment == null) {
+      if (s.hasMeasures) _waitingMeasures = s;
+    } else if (!_applySentenceMeasures(s)) {
+      missed.add(T.measuresMissed);
+    }
+    if (missed.isNotEmpty) {
+      _missed = Msg.build((l) => missed.map((m) => m.of(l)).join(' '));
+    }
+    draft
+      ..mobile = s.mobile ?? draft.mobile
+      ..price = s.price ?? draft.price
+      ..advance = s.advance ?? draft.advance;
+    if ((draft.advance ?? 0) > (draft.price ?? AppConfig.maxRupees)) {
+      draft.advance = null;
+      _missed = T.advanceTooBig;
+    }
+    if (s.dates.length == 1) {
+      draft
+        ..deliveryDate = s.dates.single
+        ..dateChoices = const [];
+    }
+    _persist();
+    if (matches.isNotEmpty) {
+      _enter(OrderStep.customerMatch);
+      return ask(T.oldOrNew);
+    }
+    if (s.dates.length == 2) {
+      if (isSaved) {
+        _enter(OrderStep.delivery);
+        return _offerDates(s.dates);
+      }
+      draft
+        ..deliveryDate = null
+        ..dateChoices = s.dates;
+      _persist();
+    }
+    return _advance();
+  }
+
+  /// False when some of the measurements were not clear.
+  bool _applySentenceMeasures(OrderSentence s) {
+    final parse = _checked(
+      s.measures(MeasurementParser(_fields), expected: asking?.code),
+    );
+    _applyVoiceValues(parse);
+    _unclearFields
+      ..removeAll(parse.values.keys)
+      ..addAll(parse.issues.whereType<UnclearValue>().map((u) => u.field));
+    // Most of them were said, so the others were left out on purpose. They
+    // are named in the read-back.
+    if (draft.values.length * 2 >= draft.garment!.fields.length) {
+      _readBackSoon = true;
+    }
+    return parse.issues.every((i) => i is UnknownWord || i is UnclearText);
+  }
+
+  /// Set when a whole order was said at once: read it back instead of asking
+  /// for every measurement that was not mentioned.
+  var _readBackSoon = false;
+  final _unclearFields = <String>{};
+
+  void _skipUnmentioned() {
+    draft.skipped.addAll([
+      for (final f in draft.missing)
+        if (!_unclearFields.contains(f.code)) f.code,
+    ]);
+    _persist();
+  }
+
+  Msg? _takeMissed() {
+    final m = _missed;
+    _missed = null;
+    return m;
+  }
+
+  @override
+  List<String> get hints => switch (step) {
+    // The whole order may be said at once.
+    OrderStep.name => [
+      for (final w in _words)
+        if (Tokenizer.suits(lang, w.spoken)) w.spoken,
+    ],
     OrderStep.garment => [
       for (final w in _words)
         if (w.kind == WordKind.garment && Tokenizer.suits(lang, w.spoken))
@@ -360,7 +327,31 @@ class OrderFlowController extends ChangeNotifier {
     _ => const [],
   };
 
-  Future<void> _onHeard(String text) => switch (step) {
+  @override
+  Duration get patience => Duration(
+    milliseconds: switch (step) {
+      OrderStep.name => 2000,
+      OrderStep.measure => 2500,
+      OrderStep.review || OrderStep.correct || OrderStep.design => 1600,
+      _ => 1100,
+    },
+  );
+
+  @override
+  Future<void> onHeard(Heard heard) {
+    draft.transcripts.add(
+      Transcript(
+        step: step.name,
+        text: heard.text,
+        otherGuesses: heard.others,
+        heardAt: now(),
+      ),
+    );
+    _persist();
+    return _heardSentence(heard.text) ?? _answer(heard.text);
+  }
+
+  Future<void> _answer(String text) => switch (step) {
     OrderStep.name => submitName(_cleanName(text)),
     OrderStep.customerMatch => _heardMatch(text),
     OrderStep.garment => _heardGarment(text),
@@ -379,8 +370,8 @@ class OrderFlowController extends ChangeNotifier {
   void _enter(OrderStep next) {
     step = next;
     asking = null;
-    _unclear = 0;
-    _silences = 0;
+    unclearCount = 0;
+    silences = 0;
     pendingText = null;
     pendingRupees = null;
     unknownWord = null;
@@ -395,7 +386,7 @@ class OrderFlowController extends ChangeNotifier {
 
   Future<void> _goName() {
     _enter(OrderStep.name);
-    return _ask(T.askName);
+    return ask(T.askName);
   }
 
   static String _cleanName(String text) {
@@ -406,27 +397,36 @@ class OrderFlowController extends ChangeNotifier {
     return words.join(' ');
   }
 
+  /// Takes a new name and returns the customers who already have it.
+  Future<List<Customer>> _rename(String name) async {
+    if (draft.customer case final old? when old.mobile == draft.mobile) {
+      draft.mobile = null; // it was the other person's number
+    }
+    draft.name = name;
+    draft.customer = null;
+    final found = await customers.withName(name);
+    // On a saved order, its own customer is not "someone else".
+    return [
+      for (final c in found)
+        if (c.id != _savedCustomerId) c,
+    ];
+  }
+
   Future<void> submitName(String text) async {
     final name = text.trim();
-    if (name.isEmpty) return _again(T.nameNeeded, ask: T.askName);
-    final turn = ++_turn;
+    if (name.isEmpty) return again(T.nameNeeded, question: T.askName);
+    final mine = ++turn;
     if (name != draft.name) {
-      draft.name = name;
-      draft.customer = null;
-      final found = await customers.withName(name);
-      if (turn != _turn) return;
-      // On a saved order, its own customer is not "someone else".
-      matches = [
-        for (final c in found)
-          if (c.id != _savedCustomerId) c,
-      ];
+      final found = await _rename(name);
+      if (mine != turn) return;
+      matches = found;
     } else {
       matches = const [];
     }
     _persist();
     if (matches.isNotEmpty) {
       _enter(OrderStep.customerMatch);
-      return _ask(T.oldOrNew);
+      return ask(T.oldOrNew);
     }
     return _advance();
   }
@@ -445,13 +445,13 @@ class OrderFlowController extends ChangeNotifier {
     if (matches.length > 1 && which != null) {
       return chooseCustomer(matches[which]);
     }
-    return _again(T.notUnderstood);
+    return again(T.notUnderstood);
   }
 
   /// Null means a new person who happens to have the same name.
   Future<void> chooseCustomer(Customer? customer) {
     draft.customer = customer;
-    mobile = customer?.mobile;
+    draft.mobile ??= customer?.mobile;
     _persist();
     return _advance();
   }
@@ -460,7 +460,7 @@ class OrderFlowController extends ChangeNotifier {
 
   Future<void> _goGarment() {
     _enter(OrderStep.garment);
-    return _ask(T.askGarment);
+    return ask(T.askGarment);
   }
 
   Future<void> _heardGarment(String text) {
@@ -468,34 +468,45 @@ class OrderFlowController extends ChangeNotifier {
     final garment = found.length == 1
         ? garments.where((g) => g.code == found.single).firstOrNull
         : null;
-    return garment == null ? _again(T.notUnderstood) : chooseGarment(garment);
+    return garment == null ? again(T.notUnderstood) : chooseGarment(garment);
   }
 
   Future<void> chooseGarment(Garment garment) {
+    _setGarment(garment);
+    if (_waitingMeasures case final s?) {
+      _waitingMeasures = null;
+      if (!_applySentenceMeasures(s)) _missed = T.measuresMissed;
+    }
+    _persist();
+    return _advance();
+  }
+
+  void _setGarment(Garment garment) {
     if (garment.id != draft.garment?.id) {
       // The same body word can mean another size on another garment, so
       // nothing is carried over silently.
       draft.garment = garment;
       draft.values.clear();
       draft.skipped.clear();
+      _rangeQuestions.clear();
+      _unclearFields.clear();
     }
-    _persist();
-    return _advance();
   }
 
   // ------------------------------------------------------------ measurements
 
   Future<void> _goMeasure() {
     _enter(OrderStep.measure);
-    return _ask(T.askMeasures, say: _t(T.sayMeasures));
+    return ask(T.askMeasures, say: tr(T.sayMeasures), problem: _takeMissed());
   }
 
   Msg _howMuch(MeasureField f) => T.howMuch(f.names);
 
-  MeasurementParse _parse(String text) {
+  MeasurementParse _parse(String text) =>
+      _checked(MeasurementParser(_fields).parse(text, expected: asking?.code));
+
+  MeasurementParse _checked(MeasurementParse parse) {
     final garment = draft.garment!;
-    final parse = MeasurementParser(_fields)
-        .parse(text, expected: asking?.code);
     // A word for a field this garment does not have is not understood.
     return MeasurementParse(
       {
@@ -507,9 +518,9 @@ class OrderFlowController extends ChangeNotifier {
           if (issue is! UnclearValue || garment.field(issue.field) != null)
             issue
           else
-            UnclearText(text),
+            const UnclearText(''),
         for (final code in parse.values.keys)
-          if (garment.field(code) == null) UnclearText(text),
+          if (garment.field(code) == null) const UnclearText(''),
       ],
     );
   }
@@ -532,13 +543,14 @@ class OrderFlowController extends ChangeNotifier {
     }
     draft.values[field.code] = MeasuredValue(eighths: eighths, source: source);
     draft.skipped.remove(field.code);
+    _unclearFields.remove(field.code);
     _persist();
   }
 
   Future<void> _heardMeasure(String text) {
     final parse = _parse(text);
     _applyVoiceValues(parse);
-    if (parse.values.isNotEmpty) _unclear = 0;
+    if (parse.values.isNotEmpty) unclearCount = 0;
     final question = _askAboutHeard();
     if (question != null) return question;
 
@@ -548,31 +560,31 @@ class OrderFlowController extends ChangeNotifier {
       final field = draft.garment!.field(unclear.field)!;
       asking = field;
       return parse.onlyFieldNamed != null
-          ? _ask(_howMuch(field))
-          : _again(T.notUnderstood, ask: _howMuch(field));
+          ? ask(_howMuch(field))
+          : again(T.notUnderstood, question: _howMuch(field));
     }
     // Extra words around clear measurements ("అమ్మా, నడుము 28") are harmless.
     if (parse.values.isNotEmpty) return _nextMeasure();
-    return _again(T.notUnderstood);
+    return again(T.notUnderstood);
   }
 
   /// Out-of-range values and unknown words need a finger, never a voice.
   Future<void>? _askAboutHeard() {
     final range = rangeQuestion;
     if (range != null) {
-      return _ask(
+      return ask(
         T.isItRight,
         say:
-            '${range.field.name(lang)} ${_spoken.measurement(range.eighths)}. '
-            '${_t(T.isItRight)} ${_t(T.touchToAnswer)}',
+            '${range.field.name(lang)} ${spoken.measurement(range.eighths)}. '
+            '${tr(T.isItRight)} ${tr(T.touchToAnswer)}',
         listen: false,
       );
     }
     final word = unknownWord;
     if (word != null) {
-      return _ask(
+      return ask(
         T.whichFieldFor(word.word),
-        say: '${word.word} ${_t(T.whichField)} ${_t(T.touchToAnswer)}',
+        say: '${word.word} ${tr(T.whichField)} ${tr(T.touchToAnswer)}',
         listen: false,
       );
     }
@@ -584,10 +596,11 @@ class OrderFlowController extends ChangeNotifier {
     final question = _askAboutHeard();
     if (question != null) return question;
     if (step != OrderStep.measure) return _goReview();
+    if (_readBackSoon) _skipUnmentioned();
     final missing = draft.missing;
     if (missing.isEmpty) return _goReview();
     asking = missing.first;
-    return _ask(_howMuch(missing.first));
+    return ask(_howMuch(missing.first));
   }
 
   /// A value chosen on the measuring tape.
@@ -643,7 +656,7 @@ class OrderFlowController extends ChangeNotifier {
     final question = _askAboutHeard();
     if (question != null) return question;
     asking = q.field;
-    return _ask(_howMuch(q.field));
+    return ask(_howMuch(q.field));
   }
 
   /// The person pointed at the field an unknown word belongs to. The word is
@@ -651,14 +664,14 @@ class OrderFlowController extends ChangeNotifier {
   Future<void> teachUnknown(MeasureField field) async {
     final word = unknownWord!;
     unknownWord = null;
-    final turn = ++_turn;
+    final mine = ++turn;
     final problem = await dictionary.teach(
       kind: WordKind.field,
       target: field.code,
       spoken: word.word,
     );
     if (problem == null) _setWords(await dictionary.words());
-    if (turn != _turn) return;
+    if (mine != turn) return;
     _put(field, word.eighths!, ValueSource.voice);
     await _nextMeasure();
   }
@@ -678,24 +691,62 @@ class OrderFlowController extends ChangeNotifier {
       garment.name(lang),
       for (final f in garment.fields)
         if (draft.values[f.code] case final v?)
-          '${f.name(lang)}, ${_spoken.measurement(v.eighths)}',
+          '${f.name(lang)}, ${spoken.measurement(v.eighths)}',
     ];
     final none = [
       for (final f in garment.fields)
         if (draft.skipped.contains(f.code)) f.name(lang),
     ];
     if (none.isNotEmpty) {
-      parts.add('${_t(T.missingMeasures)}: ${none.join(', ')}');
+      parts.add('${tr(T.missingMeasures)}: ${none.join(', ')}');
     }
-    if (isSaved) {
-      parts.add('${_t(T.delivery)}, ${_spoken.date(draft.deliveryDate!)}');
+    if (draft.deliveryDate case final date?) {
+      parts.add('${tr(T.delivery)}, ${spoken.date(date)}');
+    } else if (draft.dateChoices.isNotEmpty) {
+      parts.add(
+        '${tr(T.delivery)}, '
+        '${draft.dateChoices.map(spoken.date).join(', ${tr(T.or)} ')}',
+      );
     }
+    if (mobile case final m?) {
+      parts.add('${tr(T.mobileLabel)}, ${spoken.mobile(m)}');
+    }
+    if (price case final p?) {
+      parts.add('${tr(T.priceLabel)}, ${spoken.rupees(p)}');
+    }
+    if (advance case final a?) {
+      parts.add('${tr(T.advanceLabel)}, ${spoken.rupees(a)}');
+    }
+    if (_dayWarning case final w?) parts.add(tr(w));
     return '${parts.join('. ')}.';
   }
 
-  Future<void> _goReview() {
+  /// Shown and said when the chosen day already has too many orders.
+  Msg? _dayWarning;
+
+  Future<Msg?> _checkDay(CalendarDate? day) async {
+    if (day == null) return null;
+    final open = await orders.openOn(day, except: orderId);
+    return open >= dayLimit ? T.dayFull(open) : null;
+  }
+
+  Future<void> _goReview() async {
     _enter(OrderStep.review);
-    return _ask(T.askOk, say: '${readBack()} ${_t(T.askOk)}');
+    prompt = T.askConfirm;
+    _returnToReview = false;
+    _readBackSoon = false;
+    final mine = ++turn;
+    final warning = await _checkDay(draft.deliveryDate);
+    if (mine != turn) return;
+    _dayWarning = warning;
+    final missed = _takeMissed();
+    await ask(
+      T.askConfirm,
+      say:
+          '${missed == null ? '' : '${tr(missed)} '}${readBack()} '
+          '${tr(T.sayChanges)} ${tr(T.askConfirm)}',
+      heading: missed ?? warning,
+    );
   }
 
   Future<void> readAgain() => _goReview();
@@ -707,20 +758,23 @@ class OrderFlowController extends ChangeNotifier {
       case YesNo.no:
         return reject();
       case null:
-        final correction = _parse(AnswerParser.afterNo(text) ?? text);
+        final correction = _parse(AnswerParser.afterAnswer(text) ?? text);
         if (correction.isClear) {
           _applyVoiceValues(correction);
           return _nextMeasure();
         }
-        return _again(T.sayYesOrNo);
+        return again(T.sayYesOrNo);
     }
   }
 
-  Future<void> approve() => isSaved ? _store() : _goDelivery();
+  /// "Yes": saved at once when the date is known, otherwise it is asked.
+  Future<void> approve() =>
+      draft.deliveryDate != null ? _store() : _goDelivery();
 
   Future<void> reject() {
     _enter(OrderStep.correct);
-    return _ask(T.askWhatToChange);
+    _returnToReview = true;
+    return ask(T.askWhatToChange);
   }
 
   static final _nameWords = Tokenizer.words(const {
@@ -746,7 +800,10 @@ class OrderFlowController extends ChangeNotifier {
     final tokens = Tokenizer.tokens(text);
     if (parse.values.isEmpty) {
       if (tokens.any(_nameWords.contains)) return _goName();
-      if (isSaved && tokens.any(_dateWords.contains)) return _goDelivery();
+      if (tokens.any(_dateWords.contains)) return correctDate();
+      if (tokens.any(AnswerParser.phoneWords.contains)) return correctMobile();
+      if (OrderSentence.namesPrice(tokens)) return correctPrice();
+      if (OrderSentence.namesAdvance(tokens)) return correctAdvance();
       if (tokens.any(_garmentLabelWords.contains)) return _goGarment();
       if (_garmentWords.targetsIn(tokens).length == 1) {
         return _heardGarment(text);
@@ -760,41 +817,53 @@ class OrderFlowController extends ChangeNotifier {
       unknownWord = unknown;
       return _askAboutHeard()!;
     }
-    return _again(T.notUnderstood);
+    return again(T.notUnderstood);
   }
 
   Future<void> correctField(MeasureField field) {
     if (step != OrderStep.correct) _enter(OrderStep.correct);
     asking = field;
-    return _ask(_howMuch(field));
+    return ask(_howMuch(field));
   }
 
   Future<void> correctName() => _goName();
   Future<void> correctGarment() => _goGarment();
-  Future<void> correctDate() => _goDelivery();
+  Future<void> correctDate() {
+    _returnToReview = true;
+    draft.dateChoices = const [];
+    return _goDelivery();
+  }
+
+  Future<void> correctMobile() => _goExtra(OrderStep.mobile);
+  Future<void> correctPrice() => _goExtra(OrderStep.price);
+  Future<void> correctAdvance() => _goExtra(OrderStep.advance);
 
   // ---------------------------------------------------------------- delivery
 
   Future<void> _goDelivery() {
     _enter(OrderStep.delivery);
+    if (draft.dateChoices.isNotEmpty) return _offerDates(draft.dateChoices);
     dateOptions = const [];
-    return _ask(T.askDelivery);
+    return ask(T.askDelivery);
   }
 
-  Future<void> askDateAgain() => _goDelivery();
+  Future<void> askDateAgain() {
+    draft.dateChoices = const [];
+    return _goDelivery();
+  }
 
   Future<void> _heardDelivery(String text) {
     if (dateOptions.length == 1) {
       final answer = AnswerParser.yesNo(text);
       if (answer == YesNo.yes) return chooseDate(dateOptions.single);
-      if (answer == YesNo.no) return _goDelivery();
+      if (answer == YesNo.no) return askDateAgain();
     } else if (dateOptions.length == 2) {
       final which = AnswerParser.firstOrSecond(text);
       if (which != null) return chooseDate(dateOptions[which]);
     }
     final parse = DateParser(today).parse(text);
     if (parse.problem == null) return _offerDates(parse.dates);
-    return _again(switch (parse.problem!) {
+    return again(switch (parse.problem!) {
       DateProblem.inPast => T.dateInPast,
       DateProblem.noSuchDate => T.noSuchDate,
       DateProblem.tooFar => T.dateTooFar,
@@ -802,16 +871,22 @@ class OrderFlowController extends ChangeNotifier {
     });
   }
 
-  Future<void> _offerDates(List<CalendarDate> dates) {
+  Future<void> _offerDates(List<CalendarDate> dates) async {
     dateOptions = dates;
-    _unclear = 0;
-    final spoken = dates.map(_spoken.date);
-    return dates.length == 1
-        ? _ask(T.askOk, say: '${spoken.single}. ${_t(T.askOk)}')
-        : _ask(
-            T.whichDate,
-            say: '${spoken.join(', ${_t(T.or)} ')}. ${_t(T.whichDate)}',
-          );
+    unclearCount = 0;
+    final mine = ++turn;
+    final warnings = {for (final d in dates) d: await _checkDay(d)};
+    if (mine != turn) return;
+    final said = [
+      for (final MapEntry(key: date, value: full) in warnings.entries)
+        '${spoken.date(date)}${full == null ? '' : '. ${tr(full)}'}',
+    ];
+    final question = dates.length == 1 ? T.askOk : T.whichDate;
+    await ask(
+      question,
+      say: '${said.join(', ${tr(T.or)} ')}. ${tr(question)}',
+      heading: warnings.values.nonNulls.firstOrNull,
+    );
   }
 
   /// A date picked by touch is still read back before saving.
@@ -819,8 +894,11 @@ class OrderFlowController extends ChangeNotifier {
 
   /// A date that was confirmed, or tapped as one of two choices.
   Future<void> chooseDate(CalendarDate date) {
-    draft.deliveryDate = date;
-    return _store();
+    draft
+      ..deliveryDate = date
+      ..dateChoices = const [];
+    // A corrected date is read back with everything else.
+    return _returnToReview && !isSaved ? _goReview() : _store();
   }
 
   // ------------------------------------------------------------------ saving
@@ -832,13 +910,18 @@ class OrderFlowController extends ChangeNotifier {
     quiet();
     saving = true;
     saveFailed = false;
-    _changed();
+    changed();
     final input = OrderInput(
       customerId: draft.customer?.id,
       customerName: draft.name,
       garment: draft.garment!,
       values: Map.of(draft.values),
       deliveryDate: draft.deliveryDate!,
+      mobile: draft.mobile,
+      price: draft.price,
+      advance: draft.advance,
+      advancePaidOn: today,
+      designNote: draft.designNote,
     );
     final fresh = draft.transcripts.sublist(_savedTranscripts);
     try {
@@ -851,7 +934,7 @@ class OrderFlowController extends ChangeNotifier {
       _savedTranscripts = draft.transcripts.length;
       final details = await orders.details(orderId!);
       _savedCustomerId = details?.summary.customer.id;
-      mobile = details?.summary.customer.mobile;
+      draft.mobile = details?.summary.customer.mobile;
       await _clearDraft();
     } on Object catch (e, stack) {
       FlutterError.reportError(
@@ -864,26 +947,28 @@ class OrderFlowController extends ChangeNotifier {
       );
       saving = false;
       saveFailed = true;
-      if (_disposed) return;
-      return _ask(T.saveFailed, listen: false);
+      if (isDisposed) return;
+      return ask(T.saveFailed, listen: false);
     }
     saving = false;
-    if (_disposed) return;
+    if (isDisposed) return;
     _enter(OrderStep.saved);
     onSaved?.call();
-    return _ask(
+    return ask(
       T.askMore,
       say:
-          '${_t(T.saved)}. ${_t(T.delivery)}, '
-          '${_spoken.date(draft.deliveryDate!)}. '
-          '${_t(T.askMore)}',
+          '${tr(T.savedAll)} ${tr(T.delivery)}, '
+          '${spoken.date(draft.deliveryDate!)}. '
+          '${mobile == null ? tr(T.noMobile) : '${tr(T.mobileLabel)}, '
+                    '${spoken.mobile(mobile!)}'}. '
+          '${tr(T.askMore)}',
     );
   }
 
   Future<void> _heardSaved(String text) => switch (AnswerParser.yesNo(text)) {
     YesNo.yes => addDetails(),
     YesNo.no => finish(),
-    null => _again(T.sayYesOrNo),
+    null => again(T.sayYesOrNo),
   };
 
   /// The large Change button on the saved screen.
@@ -895,7 +980,7 @@ class OrderFlowController extends ChangeNotifier {
   Future<void> finish() {
     quiet();
     _enter(OrderStep.finished);
-    _changed();
+    changed();
     return Future.value();
   }
 
@@ -904,16 +989,17 @@ class OrderFlowController extends ChangeNotifier {
   Future<void> _goExtra(OrderStep next) {
     _enter(next);
     return switch (next) {
-      OrderStep.mobile => _ask(T.askMobile),
-      OrderStep.design => _ask(T.askDesign),
-      OrderStep.price => _ask(T.askPrice),
-      OrderStep.advance => _ask(T.askAdvance),
-      OrderStep.photos => _ask(T.askPhotos, listen: false),
+      OrderStep.mobile => ask(T.askMobile),
+      OrderStep.design => ask(T.askDesign),
+      OrderStep.price => ask(T.askPrice),
+      OrderStep.advance => ask(T.askAdvance),
+      OrderStep.photos => ask(T.askPhotos, listen: false),
       _ => finish(),
     };
   }
 
-  Future<void> skipExtra() => _goExtra(OrderStep.values[step.index + 1]);
+  Future<void> skipExtra() =>
+      isSaved ? _goExtra(OrderStep.values[step.index + 1]) : _goReview();
 
   Future<void> _heardExtra(String text) {
     final answer = AnswerParser.yesNo(text);
@@ -926,20 +1012,20 @@ class OrderFlowController extends ChangeNotifier {
     switch (step) {
       case OrderStep.mobile:
         final number = AnswerParser.mobile(text);
-        if (number == null) return _again(T.mobileUnclear);
+        if (number == null) return again(T.mobileUnclear);
         pendingText = number;
-        return _ask(T.askOk, say: '${_spoken.mobile(number)}. ${_t(T.askOk)}');
+        return ask(T.askOk, say: '${spoken.mobile(number)}. ${tr(T.askOk)}');
       case OrderStep.design:
         pendingText = text.trim();
-        return _ask(T.askOk, say: '${text.trim()}. ${_t(T.askOk)}');
+        return ask(T.askOk, say: '${text.trim()}. ${tr(T.askOk)}');
       default:
         final rupees = AnswerParser.rupees(text);
         if (rupees == null || rupees <= 0 || rupees > AppConfig.maxRupees) {
-          return _again(T.amountUnclear);
+          return again(T.amountUnclear);
         }
-        if (_advanceTooBig(rupees)) return _again(T.advanceTooBig);
+        if (_advanceTooBig(rupees)) return again(T.advanceTooBig);
         pendingRupees = rupees;
-        return _ask(T.askOk, say: '${_t(T.rupees(rupees))}. ${_t(T.askOk)}');
+        return ask(T.askOk, say: '${tr(T.rupees(rupees))}. ${tr(T.askOk)}');
     }
   }
 
@@ -957,47 +1043,55 @@ class OrderFlowController extends ChangeNotifier {
 
   /// Mobile number or design note, typed or confirmed.
   Future<void> submitText(String text) {
-    final id = orderId!;
     if (step == OrderStep.mobile) {
       final number = AnswerParser.normalizeMobile(text);
-      if (number == null) return _again(T.mobileUnclear, ask: T.askMobile);
-      return _storeExtra(() async {
-        await customers.setMobile(_savedCustomerId!, number);
-        mobile = number;
-      });
+      if (number == null) return again(T.mobileUnclear, question: T.askMobile);
+      return _storeExtra(
+        () => draft.mobile = number,
+        () => customers.setMobile(_savedCustomerId!, number),
+      );
     }
     final note = text.trim();
     if (note.isEmpty) return skipExtra();
-    return _storeExtra(() async {
-      await orders.setDesignNote(id, note);
-      designNote = note;
-    });
+    return _storeExtra(
+      () => draft.designNote = note,
+      () => orders.setDesignNote(orderId!, note),
+    );
   }
 
   Future<void> submitRupees(int rupees) {
-    final id = orderId!;
     final ask = step == OrderStep.price ? T.askPrice : T.askAdvance;
     if (rupees <= 0 || rupees > AppConfig.maxRupees) {
-      return _again(T.amountUnclear, ask: ask);
+      return again(T.amountUnclear, question: ask);
     }
-    if (_advanceTooBig(rupees)) return _again(T.advanceTooBig, ask: ask);
-    return _storeExtra(() async {
-      if (step == OrderStep.price) {
-        await orders.setPrice(id, rupees);
-        price = rupees;
-      } else {
-        await orders.setAdvance(id, rupees, today);
-        advance = rupees;
-      }
-    });
+    if (_advanceTooBig(rupees)) return again(T.advanceTooBig, question: ask);
+    return step == OrderStep.price
+        ? _storeExtra(
+            () => draft.price = rupees,
+            () => orders.setPrice(orderId!, rupees),
+          )
+        : _storeExtra(
+            () => draft.advance = rupees,
+            () => orders.setAdvance(orderId!, rupees, today),
+          );
   }
 
-  Future<void> _storeExtra(Future<void> Function() write) async {
+  /// Before the order is saved an extra detail only joins the draft.
+  Future<void> _storeExtra(
+    void Function() keep,
+    Future<void> Function() write,
+  ) async {
     if (saving) return;
+    if (!isSaved) {
+      keep();
+      _persist();
+      return _goReview();
+    }
     saving = true;
     quiet();
     try {
       await write();
+      keep();
       final fresh = draft.transcripts.sublist(_savedTranscripts);
       await orders.addTranscripts(orderId!, fresh);
       _savedTranscripts += fresh.length;
@@ -1011,11 +1105,11 @@ class OrderFlowController extends ChangeNotifier {
         ),
       );
       saving = false;
-      if (_disposed) return;
-      return _ask(prompt, say: '', problem: T.saveFailed, listen: false);
+      if (isDisposed) return;
+      return ask(prompt, say: '', problem: T.saveFailed, listen: false);
     }
     saving = false;
-    if (!_disposed) await skipExtra();
+    if (!isDisposed) await skipExtra();
   }
 
   int? get balance {
@@ -1028,10 +1122,10 @@ class OrderFlowController extends ChangeNotifier {
   void photoAdded(PhotoKind kind, String fileName) {
     photos.add((kind: kind, fileName: fileName));
     notice = null;
-    _changed();
+    changed();
   }
 
-  void photoFailed() => _rest(T.photoFailed);
+  void photoFailed() => rest(T.photoFailed);
 
   // -------------------------------------------------------------------- back
 
@@ -1052,6 +1146,8 @@ class OrderFlowController extends ChangeNotifier {
       return false;
     }
     switch (step) {
+      case OrderStep.mobile || OrderStep.price || OrderStep.advance:
+        unawaited(_goReview());
       case OrderStep.customerMatch || OrderStep.garment:
         unawaited(_goName());
       case OrderStep.measure:

@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../core/eighths.dart';
-import '../../core/voice/spoken.dart';
 import '../theme/app_theme.dart';
 
 /// A measurement with a real stacked fraction: 36½.
@@ -25,7 +24,7 @@ class InchText extends StatelessWidget {
     final f = Eighths.fraction(eighths);
     final whole = Eighths.wholeInches(eighths);
     return Semantics(
-      label: Spoken(context.lang).measurement(eighths),
+      label: context.spoken.measurement(eighths),
       excludeSemantics: true,
       child: Row(
         mainAxisSize: MainAxisSize.min,

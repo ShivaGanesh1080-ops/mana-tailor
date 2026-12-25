@@ -19,6 +19,7 @@ class FakeInput implements SpeechInput {
   ListenReadiness? afterRequest;
   final Queue<Object> script = Queue();
   Completer<Heard>? _open;
+  void Function(String)? _onPartial;
   List<String> lastHints = const [];
   Lang? lastLang;
   var listens = 0;
@@ -36,6 +37,9 @@ class FakeInput implements SpeechInput {
     }
   }
 
+  /// Words recognised while the person is still speaking.
+  void hearSoFar(String text) => _onPartial?.call(text);
+
   Heard _heard(Object o) =>
       o is ListenFailure ? Heard.failed(o) : Heard(o as String);
 
@@ -43,12 +47,14 @@ class FakeInput implements SpeechInput {
   Future<Heard> listen(
     Lang lang, {
     required List<String> hints,
+    required Duration silence,
     void Function(String text)? onPartial,
     void Function(double level)? onLevel,
   }) {
     listens++;
     lastHints = hints;
     lastLang = lang;
+    _onPartial = onPartial;
     if (script.isNotEmpty) return Future.value(_heard(script.removeFirst()));
     return (_open = Completer()).future;
   }

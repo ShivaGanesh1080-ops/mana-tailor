@@ -47,10 +47,12 @@ abstract interface class SpeechInput {
   Future<ListenReadiness> check(Lang lang);
   Future<ListenReadiness> requestPermission(Lang lang);
 
-  /// Listens once. [hints] are words the recogniser should expect.
+  /// Listens once. [hints] are words the recogniser should expect, and
+  /// [silence] is the pause that ends the answer.
   Future<Heard> listen(
     Lang lang, {
     required List<String> hints,
+    required Duration silence,
     void Function(String text)? onPartial,
     void Function(double level)? onLevel,
   });
@@ -129,13 +131,14 @@ class AndroidVoice implements SpeechInput {
   Future<Heard> listen(
     Lang lang, {
     required List<String> hints,
+    required Duration silence,
     void Function(String text)? onPartial,
     void Function(double level)? onLevel,
   }) async {
-    var heard = await _listenOnce(lang, hints, onPartial, onLevel);
+    var heard = await _listenOnce(lang, hints, silence, onPartial, onLevel);
     if (heard.failure == ListenFailure.busy) {
       await Future<void>.delayed(const Duration(milliseconds: 500));
-      heard = await _listenOnce(lang, hints, onPartial, onLevel);
+      heard = await _listenOnce(lang, hints, silence, onPartial, onLevel);
     }
     return heard;
   }
@@ -143,6 +146,7 @@ class AndroidVoice implements SpeechInput {
   Future<Heard> _listenOnce(
     Lang lang,
     List<String> hints,
+    Duration silence,
     void Function(String)? onPartial,
     void Function(double)? onLevel,
   ) async {
@@ -154,6 +158,7 @@ class AndroidVoice implements SpeechInput {
         'id': id,
         'locale': lang.voiceLocale,
         'hints': hints,
+        'silence': silence.inMilliseconds,
       });
       final texts = (answer?['texts'] as List?)?.cast<String>();
       if (texts != null && texts.isNotEmpty) {

@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mana_tailor/core/calendar_date.dart';
 import 'package:mana_tailor/data/models.dart';
 import 'package:mana_tailor/data/repositories/repositories.dart';
+import 'package:mana_tailor/flow/conversation.dart';
 import 'package:mana_tailor/flow/order_draft.dart';
 import 'package:mana_tailor/flow/order_flow_controller.dart';
 import 'package:mana_tailor/l10n/texts.dart';
@@ -86,7 +88,7 @@ void main() {
       'చాతీ, ముప్పై ఆరున్నర',
       'నడుము, ఇరవై ఎనిమిది',
       'వెనుక మెడ, ఎనిమిది',
-      'సరేనా?',
+      'కన్ఫర్మ్ చేయాలా?',
     ]) {
       expect(read, contains(part));
     }
@@ -476,5 +478,172 @@ void main() {
     ]);
     await h.app.load();
     expect((await only()).photos.length, 2, reason: 'only recovered once');
+  });
+
+  group('everything in one go:', () {
+    const all =
+        'సతి వాళ్ళ బ్లౌజ్ కొలతలు పొడవు 15 చాతీ ముప్పై ఆరున్నర నడుము 28 1/8 '
+        'రేపు ఇవ్వాలి ఫోన్ 98480 22338 ధర 500 అడ్వాన్స్ 200 కన్ఫర్మ్ చెయ్యి';
+
+    test('one sentence, one yes, saved', () async {
+      await say(all);
+      expect(flow.step, OrderStep.review);
+      final read = h.output.spoken.last;
+      for (final part in [
+        'సతి',
+        'బ్లౌజ్',
+        'పొడవు, పదిహేను',
+        'చాతీ, ముప్పై ఆరున్నర',
+        'నడుము, ఇరవై ఎనిమిది, అరపావు',
+        'ఇవ్వని కొలతలు: భుజం',
+        'డెలివరీ, శనివారం, 26 డిసెంబర్ 2026',
+        'ఫోన్ నంబర్, తొమ్మిది ఎనిమిది',
+        'ధర, 500 రూపాయలు',
+        'అడ్వాన్స్, 200 రూపాయలు',
+        'కన్ఫర్మ్ చేయాలా?',
+      ]) {
+        expect(read, contains(part));
+      }
+      expect(await h.app.orders.recent(), isEmpty);
+      await say('అవును');
+      expect(flow.step, OrderStep.saved);
+      final done = h.output.spoken.last;
+      expect(done, startsWith('సేవ్ అయింది'));
+      expect(done, contains('26 డిసెంబర్'));
+      expect(
+        done,
+        contains('ఫోన్ నంబర్, తొమ్మిది ఎనిమిది నాలుగు ఎనిమిది సున్నా'),
+      );
+
+      final d = await only();
+      expect(d.summary.customer.name, 'సతి');
+      expect(d.summary.customer.mobile, '9848022338');
+      expect(d.values.map((k, v) => MapEntry(k, v.eighths)), {
+        'length': 120,
+        'chest': 292,
+        'waist': 225,
+      });
+      expect((d.priceRupees, d.balance), (500, 300));
+      expect(d.transcripts.first.text, all);
+    });
+
+    test('yes with a change reads it all again before saving', () async {
+      await say(all);
+      await say('అవును, నడుము 30');
+      expect(flow.step, OrderStep.review);
+      expect(h.output.spoken.last, contains('నడుము, ముప్పై.'));
+      await say('ఫోన్ నంబర్ 90000 11111, ఎల్లుండి ఇవ్వాలి');
+      expect(flow.step, OrderStep.review);
+      expect(h.output.spoken.last, contains('27 డిసెంబర్'));
+      await say('మార్పులు ఏమీ లేవు');
+      final d = await only();
+      expect(d.values['waist']!.eighths, 240);
+      expect(d.summary.customer.mobile, '9000011111');
+      expect(d.summary.deliveryDate.toIso(), '2026-12-27');
+    });
+
+    test('no, then the wrong thing is named', () async {
+      await say(all);
+      await say('కాదు');
+      await say('ధర 600');
+      expect(flow.step, OrderStep.review);
+      await say('కాదు');
+      await say('ఫోన్ నంబర్');
+      expect(flow.step, OrderStep.mobile);
+      await say('90000 22222');
+      await say('సరే');
+      expect(flow.step, OrderStep.review);
+      await say('కాదు');
+      await say('తేదీ');
+      expect(flow.step, OrderStep.delivery);
+      await say('3 రోజులు');
+      await say('సరే');
+      expect(flow.step, OrderStep.review, reason: 'read again before saving');
+      await say('కన్ఫర్మ్ చెయ్యి');
+      final d = await only();
+      expect((d.priceRupees, d.summary.customer.mobile), (600, '9000022222'));
+      expect(d.summary.deliveryDate.toIso(), '2026-12-28');
+    });
+
+    test('what was not said is asked', () async {
+      await say('సతి నడుము 28 చాతీ 36 కన్ఫర్మ్');
+      expect(flow.step, OrderStep.garment);
+      await say('బ్లౌజ్');
+      expect(flow.step, OrderStep.review);
+      expect(flow.draft.values.length, 2);
+      await say('సరే');
+      expect(flow.step, OrderStep.delivery);
+      await say('రేపు');
+      await say('సరే');
+      expect(flow.step, OrderStep.saved);
+      expect(h.output.spoken.last, contains('ఫోన్ నంబర్ లేదు'));
+    });
+
+    test('a weekday is chosen after the yes', () async {
+      await say('సతి బ్లౌజ్ నడుము 28 సోమవారం కన్ఫర్మ్');
+      expect(h.output.spoken.last, contains('లేదా సోమవారం, 4 జనవరి 2027'));
+      await say('సరే');
+      expect(flow.dateOptions.length, 2);
+      await say('రెండోది');
+      expect((await only()).summary.deliveryDate.toIso(), '2027-01-04');
+    });
+
+    test('unusual and unknown parts still need a finger', () async {
+      await say('సతి బ్లౌజ్ నడుము 90 చతి 36 రేపు కన్ఫర్మ్');
+      expect(flow.rangeQuestion?.field.code, 'waist');
+      await flow.confirmRange();
+      await settle();
+      expect(flow.unknownWord?.word, 'చతి');
+      flow.teachUnknown(field('chest')).ignore();
+      await settle();
+      expect(flow.step, OrderStep.review);
+      expect(flow.draft.values['chest']!.eighths, 288);
+      expect(flow.draft.values['waist']!.rangeConfirmed, isTrue);
+    });
+
+    test('an unclear phone is said to be unclear', () async {
+      await say('సతి బ్లౌజ్ నడుము 28 ఫోన్ 98480 కన్ఫర్మ్');
+      expect(h.output.spoken.last, startsWith('ఫోన్ నంబర్ సరిగ్గా'));
+      expect(flow.mobile, isNull);
+    });
+
+    test('the same name and number is the same customer', () async {
+      await say(all);
+      await say('సరే');
+      flow.dispose();
+      flow = await open();
+      await say(all);
+      expect(flow.step, OrderStep.review, reason: 'no need to ask who it is');
+      await say('సరే');
+      final both = await h.app.orders.recent();
+      expect(both.map((o) => o.customer.id).toSet(), hasLength(1));
+    });
+
+    test('a half-taken order keeps all of it', () async {
+      await say(all);
+      final saved = OrderDraft.fromJson(
+        (await h.app.settings.read(SettingKeys.orderDraft))!,
+        flow.garments,
+      )!;
+      expect(saved.mobile, '9848022338');
+      expect(saved.deliveryDate!.toIso(), '2026-12-26');
+      expect((saved.price, saved.advance), (500, 200));
+    });
+
+    test('a full day is mentioned', () async {
+      for (var i = 0; i < 5; i++) {
+        await h.app.orders.create(
+          OrderInput(
+            customerName: 'పేరు $i',
+            garment: flow.garments.first,
+            values: const {},
+            deliveryDate: CalendarDate(2026, 12, 26),
+          ),
+          const [],
+        );
+      }
+      await say(all);
+      expect(h.output.spoken.last, contains('ఇప్పటికే 5 ఆర్డర్లు'));
+    });
   });
 }

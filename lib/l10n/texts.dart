@@ -114,6 +114,12 @@ abstract final class T {
     'ग्राहक का नाम बोलिए',
     'வாடிக்கையாளர் பெயர் சொல்லுங்கள்',
   );
+  static const sayAllAtOnce = Msg(
+    'పేరు, కొలతలు, తేదీ అన్నీ ఒకేసారి కూడా చెప్పవచ్చు',
+    'You can also say the name, sizes and date all at once',
+    'नाम, नाप, तारीख सब एक साथ भी बोल सकते हैं',
+    'பெயர், அளவு, தேதி எல்லாம் ஒரே முறையும் சொல்லலாம்',
+  );
   static const nameLabel = Msg('పేరు', 'Name', 'नाम', 'பெயர்');
   static const typeName = Msg(
     'ఇక్కడ పేరు రాయండి',
@@ -247,6 +253,55 @@ abstract final class T {
     'Not saved. Please try again.',
     'सेव नहीं हुआ। फिर दबाएँ।',
     'சேமிக்கவில்லை. மீண்டும் தட்டுங்கள்.',
+  );
+
+  static const savedAll = Msg(
+    'సేవ్ అయింది. వివరాలన్నీ భద్రంగా ఉన్నాయి.',
+    'Saved. All the details are safe.',
+    'सेव हो गया। सारी जानकारी सुरक्षित है।',
+    'சேமித்தாச்சு. எல்லா விவரமும் பத்திரம்.',
+  );
+  static const askConfirm = Msg(
+    'కన్ఫర్మ్ చేయాలా?',
+    'Shall I confirm?',
+    'पक्का करूँ?',
+    'உறுதி செய்யவா?',
+  );
+  static const sayChanges = Msg(
+    'ఏమైనా మార్చాలంటే చెప్పండి.',
+    'Say anything you want to change.',
+    'कुछ बदलना हो तो बोलिए।',
+    'ஏதாவது மாற்ற வேண்டுமென்றால் சொல்லுங்கள்.',
+  );
+  static const mobileMissed = Msg(
+    'ఫోన్ నంబర్ సరిగ్గా వినిపించలేదు.',
+    'The mobile number was not clear.',
+    'फोन नंबर साफ़ सुनाई नहीं दिया।',
+    'போன் நம்பர் தெளிவாகக் கேட்கவில்லை.',
+  );
+  static const dateMissed = Msg(
+    'డెలివరీ తేదీ అర్థం కాలేదు.',
+    'The delivery date was not clear.',
+    'डिलीवरी की तारीख समझ नहीं आई।',
+    'டெலிவரி தேதி புரியவில்லை.',
+  );
+  static const moneyMissed = Msg(
+    'రూపాయలు ఎన్నో అర్థం కాలేదు.',
+    'The amount was not clear.',
+    'रकम समझ नहीं आई।',
+    'எவ்வளவு ரூபாய் என்று புரியவில்லை.',
+  );
+  static const measuresMissed = Msg(
+    'కొన్ని కొలతలు అర్థం కాలేదు.',
+    'Some measurements were not clear.',
+    'कुछ नाप समझ नहीं आए।',
+    'சில அளவுகள் புரியவில்லை.',
+  );
+  static Msg dayFull(int n) => Msg(
+    'ఆ రోజు ఇప్పటికే $n ఆర్డర్లు ఉన్నాయి',
+    'That day already has $n orders',
+    'उस दिन पहले से $n ऑर्डर हैं',
+    'அந்த நாளில் ஏற்கனவே $n ஆர்டர்கள் உள்ளன',
   );
 
   // Extra details

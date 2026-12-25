@@ -221,8 +221,8 @@ void screenWalk(Device device, [Lang lang = Lang.te]) {
       await tester.touch(tester.button(T.deleteWord).first);
       await look('30_dialog');
       await tester.touch(tester.button(T.keep));
-      await tester.touch(find.byIcon(Icons.arrow_back_rounded));
-      await tester.touch(find.byIcon(Icons.arrow_back_rounded));
+      await tester.goBack();
+      await tester.goBack();
       // Another language changes the screen, the mic and the voice at once.
       final other = lang == Lang.te ? Lang.hi : Lang.te;
       await tester.touch(tester.button(Msg.same(other.ownName)));

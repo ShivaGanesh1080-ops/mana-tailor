@@ -4,11 +4,22 @@ import '../eighths.dart';
 import 'number_words_hindi.dart';
 import 'number_words_tamil.dart';
 
+/// Two ways people say small parts of an inch in Telugu: "పావు, అరపావు" or
+/// "ఒకటి బై నాలుగు, ఒకటి బై ఎనిమిది". Chosen in Settings.
+enum FractionStyle {
+  words,
+  by;
+
+  static FractionStyle fromCode(String? code) =>
+      values.asNameMap()[code] ?? words;
+}
+
 /// Turns values into clear words for the speaking voice. Each measurement is
 /// said the way it can also be understood by the number parser.
 class Spoken {
-  const Spoken(this.lang);
+  const Spoken(this.lang, [this.fractions = FractionStyle.words]);
   final Lang lang;
+  final FractionStyle fractions;
 
   static const _smallTe = [
     'సున్నా', 'ఒకటి', 'రెండు', 'మూడు', 'నాలుగు', 'అయిదు', 'ఆరు', 'ఏడు', //
@@ -74,6 +85,7 @@ class Spoken {
     final whole = Eighths.wholeInches(eighths);
     final part = Eighths.remainder(eighths);
     if (part == 0) return wholeNumber(whole);
+    if (lang == Lang.te) return _telugu(whole, part);
     if (part.isOdd) {
       final one = _eighthsAlone(part);
       if (whole == 0) return one;
@@ -86,15 +98,7 @@ class Spoken {
     }
     switch (lang) {
       case Lang.te:
-        final f = switch (part) {
-          2 => 'పావు',
-          4 => 'అర',
-          _ => 'ముప్పావు',
-        };
-        if (whole == 0) return f;
-        return part == 4
-            ? '${wholeNumber(whole)}న్నర'
-            : '${wholeNumber(whole)} $f';
+        return _telugu(whole, part);
       case Lang.en:
         final f = switch (part) {
           2 => 'quarter',
@@ -131,11 +135,35 @@ class Spoken {
     }
   }
 
+  /// ఆరున్నర; ఆరు, పావు; ఆరు, అరపావు; ఆరు, మూడు బై ఎనిమిది. The pause keeps
+  /// the inches and the small part from running together.
+  String _telugu(int whole, int part) {
+    if (part == 4) {
+      return whole == 0 ? 'అర ఇంచు' : '${wholeNumber(whole)}న్నర';
+    }
+    final f = switch (part) {
+      2 when fractions == FractionStyle.words => 'పావు',
+      6 when fractions == FractionStyle.words => 'ముప్పావు',
+      1 when fractions == FractionStyle.words => 'అరపావు',
+      2 => 'ఒకటి బై నాలుగు',
+      6 => 'మూడు బై నాలుగు',
+      _ => '${_digit(part)} బై ఎనిమిది',
+    };
+    return whole == 0 ? '$f ఇంచు' : '${wholeNumber(whole)}, $f';
+  }
+
   String _eighthsAlone(int n) => switch (lang) {
-    Lang.te => 'ఎనిమిదిలో ${n == 1 ? 'ఒక వంతు' : '${_digit(n)} వంతులు'}',
+    Lang.te => _telugu(0, n),
     Lang.hi => '${_digit(n)} बटा आठ',
     Lang.ta => 'எட்டில் ${n == 1 ? 'ஒரு' : _digit(n)} பங்கு',
     Lang.en => '${_digit(n)} ${n == 1 ? 'eighth' : 'eighths'}',
+  };
+
+  String rupees(int amount) => switch (lang) {
+    Lang.te => '$amount రూపాయలు',
+    Lang.hi => '$amount रुपये',
+    Lang.ta => '$amount ரூபாய்',
+    Lang.en => '$amount rupees',
   };
 
   String date(CalendarDate d) => d.full(lang);

@@ -14,6 +14,13 @@ class OrderDraft {
   final List<Transcript> transcripts = [];
   CalendarDate? deliveryDate;
 
+  /// The two dates a weekday can mean, until one is chosen.
+  List<CalendarDate> dateChoices = const [];
+  String? mobile;
+  String? designNote;
+  int? price;
+  int? advance;
+
   bool get isEmpty => name.isEmpty && garment == null && values.isEmpty;
 
   /// Fields that have neither a value nor an explicit "not needed".
@@ -32,6 +39,12 @@ class OrderDraft {
         e.key: [e.value.eighths, e.value.source.name, e.value.rangeConfirmed],
     },
     'skipped': skipped.toList(),
+    'date': deliveryDate?.toIso(),
+    'dates': [for (final d in dateChoices) d.toIso()],
+    'mobile': mobile,
+    'design': designNote,
+    'price': price,
+    'advance': advance,
     'transcripts': [
       for (final t in transcripts)
         {
@@ -71,6 +84,18 @@ class OrderDraft {
         );
       });
       draft.skipped.addAll((json['skipped']! as List).cast<String>());
+      if (json['date'] case final String d) {
+        draft.deliveryDate = CalendarDate.parse(d);
+      }
+      draft
+        ..dateChoices = [
+          for (final d in (json['dates'] as List? ?? const []).cast<String>())
+            CalendarDate.parse(d),
+        ]
+        ..mobile = json['mobile'] as String?
+        ..designNote = json['design'] as String?
+        ..price = json['price'] as int?
+        ..advance = json['advance'] as int?;
       for (final t in (json['transcripts']! as List).cast<Map>()) {
         draft.transcripts.add(
           Transcript(

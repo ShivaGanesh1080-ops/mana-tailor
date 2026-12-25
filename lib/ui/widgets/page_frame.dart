@@ -19,7 +19,11 @@ class PageFrame extends StatelessWidget {
     this.onBack,
     this.headerAction,
     this.scrollController,
+    this.lazy = false,
   });
+
+  /// For long lists: only what is near the screen is built.
+  final bool lazy;
 
   final List<Widget> body;
   final List<Widget> bottom;
@@ -59,36 +63,40 @@ class PageFrame extends StatelessWidget {
         w,
       ],
     ];
+    final content = [
+      if (tight) header,
+      ...spaced([...body, if (tight) ...bottom]),
+    ];
+    final side = tight ? 12.0 : 18.0;
+    final padding = EdgeInsets.fromLTRB(side, tight ? 0 : 8, side, 20);
     return Scaffold(
       body: SafeArea(
         child: Column(
           children: [
             if (!tight) header,
             Expanded(
-              child: SingleChildScrollView(
-                controller: scrollController,
-                padding: EdgeInsets.fromLTRB(
-                  tight ? 12 : 18,
-                  tight ? 0 : 8,
-                  tight ? 12 : 18,
-                  20,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (tight) header,
-                    ...spaced([...body, if (tight) ...bottom]),
-                  ],
-                ),
-              ),
+              child: lazy
+                  ? ListView(
+                      controller: scrollController,
+                      padding: padding,
+                      children: content,
+                    )
+                  : SingleChildScrollView(
+                      controller: scrollController,
+                      padding: padding,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: content,
+                      ),
+                    ),
             ),
             if (!tight && bottom.isNotEmpty)
               DecoratedBox(
                 decoration: const BoxDecoration(
                   color: Color(0xFFF5E7CC),
-                  boxShadow: [
-                    BoxShadow(color: Color(0x224B0A1F), blurRadius: 10),
-                  ],
+                  border: Border(
+                    top: BorderSide(color: Color(0x334B0A1F), width: 2),
+                  ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),

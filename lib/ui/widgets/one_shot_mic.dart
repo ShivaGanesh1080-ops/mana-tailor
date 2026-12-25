@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../../app/app_state.dart';
-import '../../flow/order_flow_controller.dart' show VoicePhase;
+import '../../flow/conversation.dart' show VoicePhase;
 import '../../l10n/msg.dart';
 import '../../l10n/texts.dart';
 import '../../services/voice.dart';
@@ -14,7 +14,7 @@ class OneShotMic extends ChangeNotifier {
   final AppState _app;
 
   VoicePhase phase = VoicePhase.idle;
-  String partial = '';
+  final partial = ValueNotifier('');
   Msg? problem;
   final level = ValueNotifier<double>(0);
   var _disposed = false;
@@ -38,15 +38,14 @@ class OneShotMic extends ChangeNotifier {
       }
     }
     phase = VoicePhase.listening;
-    partial = '';
+    partial.value = '';
     notifyListeners();
     final heard = await _app.speechInput.listen(
       _app.lang,
       hints: hints,
+      silence: const Duration(milliseconds: 1500),
       onPartial: (t) {
-        if (_disposed) return;
-        partial = t;
-        notifyListeners();
+        if (!_disposed) partial.value = t;
       },
       onLevel: (v) {
         if (!_disposed) level.value = v;
@@ -54,7 +53,7 @@ class OneShotMic extends ChangeNotifier {
     );
     if (_disposed) return null;
     phase = VoicePhase.idle;
-    partial = '';
+    partial.value = '';
     level.value = 0;
     problem = switch (heard.failure) {
       null || ListenFailure.cancelled => null,
@@ -86,6 +85,7 @@ class OneShotMic extends ChangeNotifier {
     _disposed = true;
     unawaited(_app.speechInput.cancel());
     level.dispose();
+    partial.dispose();
     super.dispose();
   }
 }

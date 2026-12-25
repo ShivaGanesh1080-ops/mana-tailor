@@ -101,7 +101,7 @@ class _WavePainter extends CustomPainter {
     }
 
     final path = Path()..moveTo(0, y(0));
-    for (var x = 5.0; x <= end; x += 5) {
+    for (var x = 9.0; x <= end; x += 9) {
       path.lineTo(x, y(x));
     }
     final paint = Paint()
@@ -109,12 +109,6 @@ class _WavePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
     canvas
-      ..drawPath(
-        path.shift(const Offset(0, 2)),
-        paint
-          ..color = const Color(0x334B0A1F)
-          ..strokeWidth = 5,
-      )
       ..drawPath(
         path,
         paint

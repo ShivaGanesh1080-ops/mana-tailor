@@ -1,5 +1,6 @@
 import '../eighths.dart';
 import 'number_words.dart';
+import 'tokenizer.dart';
 
 /// A number found in the token list. [eighths] is null when it was clearly
 /// meant as a number but is not an exact eighth ("36.3").
@@ -24,7 +25,18 @@ abstract final class NumberParser {
   static const _pointWords = {'point', 'పాయింట్', 'dot'};
   static const _andWords = {'and', 'ఎండ్', 'అండ్', 'మరియు', 'और', 'एंड'};
   static const _quarters = {'quarter', 'quarters', 'క్వార్టర్', 'క్వార్టర్స్'};
-  static const _eighthWords = {'eighth', 'eighths'};
+
+  /// One eighth of an inch has its own name among people who measure: सूत,
+  /// நூல். UNVERIFIED for the Telugu words.
+  static final _eighthWords = Tokenizer.words(const {
+    'eighth', 'eighths', 'soot', 'సూత్', 'సూతు', 'సూతులు', 'నూలు', //
+    'నూళ్ళు', 'నూళ్లు', 'सूत', 'நூல்', 'நூலு',
+  });
+
+  /// "ఒకటి బై ఎనిమిది", "1 by 8", "एक बटा आठ".
+  static final _byWords = Tokenizer.words(const {
+    'by', 'బై', 'బటా', 'बाई', 'बाय', 'बटा', 'பை', 'upon', //
+  });
   static const _lessWords = {'తక్కువ'};
 
   static final _digits = RegExp(r'^\d+$');
@@ -91,7 +103,12 @@ abstract final class NumberParser {
     if (n == null) return null;
     if (n.open) return NumberMatch(eighths: null, end: n.end);
     if (n.fraction != 0) {
-      return NumberMatch(eighths: Eighths.of(n.value, n.fraction), end: n.end);
+      // ఆరున్నర అరపావు = 6 + 4/8 + 1/8
+      final more = _isOneEighth(t, n.end);
+      return NumberMatch(
+        eighths: Eighths.of(n.value, n.fraction + (more ? 1 : 0)),
+        end: more ? n.end + 1 : n.end,
+      );
     }
 
     // "thirty six point five"
@@ -167,7 +184,23 @@ abstract final class NumberParser {
 
   static int _int(String s) => s.length > 9 ? 999999999 : int.parse(s);
 
-  /// A fraction on its own: అర, పావు, 1/2, "three quarters".
+  static bool _isOneEighth(List<String> t, int i) {
+    final w = i < t.length ? NumberWords.lookup(t[i]) : null;
+    return w != null && w.kind == NumKind.fraction && w.eighths == 1;
+  }
+
+  /// A number below ten, said or written, for the top or bottom of a fraction.
+  static int? _smallAt(List<String> t, int i) {
+    if (i >= t.length) return null;
+    if (_digits.hasMatch(t[i])) return _int(t[i]);
+    final w = NumberWords.lookup(t[i]);
+    return w != null && w.kind == NumKind.small && w.eighths == 0
+        ? w.value
+        : null;
+  }
+
+  /// A fraction on its own: అర, పావు, అరపావు, 1/2, "ఒకటి బై ఎనిమిది",
+  /// "three quarters".
   static NumberMatch? _fractionAt(List<String> t, int i) {
     if (i >= t.length) return null;
     final m = _fraction.firstMatch(t[i]);
@@ -177,17 +210,36 @@ abstract final class NumberParser {
         end: i + 1,
       );
     }
+    final top = _smallAt(t, i);
+    if (top != null && i + 1 < t.length) {
+      if (_byWords.contains(t[i + 1])) {
+        final bottom = _smallAt(t, i + 2);
+        if (bottom != null) {
+          return NumberMatch(
+            eighths: top == 0 ? null : Eighths.fromFraction(top, bottom),
+            end: i + 3,
+          );
+        }
+      }
+      if (top > 0 && top < 8 && _eighthWords.contains(t[i + 1])) {
+        return NumberMatch(eighths: top, end: i + 2);
+      }
+    }
     final word = NumberWords.lookup(t[i]);
     if (word == null) return null;
     if (word.kind == NumKind.fraction) {
+      final next = i + 1 < t.length ? NumberWords.lookup(t[i + 1]) : null;
+      if (next != null && next.kind == NumKind.fraction) {
+        // "అర పావు" is half of a quarter: one eighth.
+        if (word.eighths == 4 && next.eighths == 2) {
+          return NumberMatch(eighths: 1, end: i + 2);
+        }
+        // "పావు అరపావు" = 2/8 + 1/8
+        if (word.eighths.isEven && next.eighths == 1) {
+          return NumberMatch(eighths: word.eighths + 1, end: i + 2);
+        }
+      }
       return NumberMatch(eighths: word.eighths, end: i + 1);
-    }
-    if (word.kind == NumKind.small &&
-        word.value.isOdd &&
-        word.value < 8 &&
-        i + 1 < t.length &&
-        _eighthWords.contains(t[i + 1])) {
-      return NumberMatch(eighths: word.value, end: i + 2);
     }
     if (word.kind == NumKind.small &&
         word.eighths == 0 &&
