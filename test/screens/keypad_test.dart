@@ -1,9 +1,15 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mana_tailor/l10n/lang.dart';
 import 'package:mana_tailor/l10n/texts.dart';
 import 'package:mana_tailor/services/voice.dart';
+import 'package:mana_tailor/ui/screens/home_screen.dart';
+import 'package:mana_tailor/ui/screens/number_entry_screen.dart';
 import 'package:mana_tailor/ui/widgets/buttons.dart';
 import 'package:mana_tailor/ui/widgets/keypad.dart';
+import 'package:mana_tailor/ui/widgets/page_frame.dart';
 import 'package:mana_tailor/ui/widgets/voice_panel.dart';
 
 import '../support/fakes.dart';
@@ -58,5 +64,57 @@ void main() {
     await tester.touch(find.text('5').last);
     allKeysShown();
     expect(h.input.readiness, ListenReadiness.ready);
+  });
+
+  testWidgets('nor when a number is added later', (tester) async {
+    final h = await Harness.create();
+    addTearDown(h.db.close);
+    tester.view.padding = const FakeViewPadding(top: 48, bottom: 96);
+    await tester.openApp(h);
+    void fits(Finder below) => expect(
+      tester.getRect(find.byType(Keypad)).bottom,
+      lessThanOrEqualTo(tester.getTopLeft(below).dy),
+    );
+
+    unawaited(
+      Navigator.of(tester.element(find.byType(HomeScreen))).push<String>(
+        MaterialPageRoute(builder: (_) => const NumberEntryScreen.mobile()),
+      ),
+    );
+    await tester.wait();
+    fits(find.byType(VoicePanel));
+    await tester.touch(find.byType(MicButton));
+    await tester.hear(h, 'తెలియదు');
+    expect(find.byType(NoticeCard), findsOneWidget);
+    fits(find.byType(VoicePanel));
+    await tester.touch(find.text('9'));
+    expect(find.byType(NoticeCard), findsNothing);
+    fits(tester.button(T.save));
+
+    // Erased: the mic is back. Keys pressed while it listens win.
+    await tester.touch(find.text(T.erase.te));
+    await tester.touch(find.byType(MicButton));
+    await tester.touch(find.text('7'));
+    expect(h.input.isListening, isFalse);
+    fits(tester.button(T.save));
+  });
+
+  testWidgets('an old amount can be changed by voice', (tester) async {
+    final h = await Harness.create();
+    addTearDown(h.db.close);
+    await tester.openApp(h);
+    unawaited(
+      Navigator.of(tester.element(find.byType(HomeScreen))).push<String>(
+        MaterialPageRoute(
+          builder: (_) =>
+              NumberEntryScreen.money(title: T.askPrice, initial: '700'),
+        ),
+      ),
+    );
+    await tester.wait();
+    await tester.touch(find.byType(MicButton));
+    await tester.hear(h, '900');
+    expect(find.textContaining('900'), findsOneWidget);
+    expect(tester.button(T.save), findsOneWidget);
   });
 }

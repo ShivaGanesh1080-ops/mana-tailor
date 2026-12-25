@@ -51,6 +51,20 @@ class _NumberEntryScreenState extends State<NumberEntryScreen> {
   late final OneShotMic _mic = OneShotMic(AppScope.read(context));
   Msg? _problem;
 
+  /// A number was said or typed here. Until then the mic is offered, even
+  /// beside the old amount.
+  var _entered = false;
+
+  /// Typing ends the listening, so late words cannot replace the keys.
+  void _type(String digits) {
+    _mic.cancel();
+    setState(() {
+      _digits = digits;
+      _entered = digits.isNotEmpty;
+      _problem = null;
+    });
+  }
+
   @override
   void dispose() {
     _mic.dispose();
@@ -67,7 +81,10 @@ class _NumberEntryScreenState extends State<NumberEntryScreen> {
       _problem = value == null
           ? (widget.money ? T.amountUnclear : T.mobileUnclear)
           : null;
-      if (value != null) _digits = value;
+      if (value != null) {
+        _digits = value;
+        _entered = true;
+      }
     });
   }
 
@@ -86,50 +103,59 @@ class _NumberEntryScreenState extends State<NumberEntryScreen> {
     final most = widget.money ? 7 : 10;
     return ListenableBuilder(
       listenable: _mic,
-      builder: (context, _) => PageFrame(
-        body: [
-          Heading(context.t(widget.title)),
-          if (_mic.problem ?? _problem case final p?) NoticeCard(context.t(p)),
-          FabricCard(
-            child: SizedBox(
-              width: double.infinity,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(shown, style: AppText.number),
+      builder: (context, _) {
+        final problem = !_entered ? _mic.problem ?? _problem : null;
+        final voice = VoicePanel(
+          phase: _mic.phase,
+          level: _mic.level,
+          partial: _mic.partial,
+          available: _mic.available,
+          onMic: () => unawaited(_listen()),
+        );
+        return PageFrame(
+          body: [
+            Heading(context.t(widget.title)),
+            if (problem != null)
+              NoticeCard(context.t(problem))
+            else
+              FabricCard(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(shown, style: AppText.number),
+                  ),
+                ),
               ),
+            Keypad(
+              eraseLabel: context.t(T.erase),
+              onDigit: (d) {
+                if (_digits.length < most) _type(_digits + d);
+              },
+              onErase: () {
+                if (_digits.isEmpty) return;
+                _type(_digits.substring(0, _digits.length - 1));
+              },
             ),
-          ),
-          Keypad(
-            eraseLabel: context.t(T.erase),
-            onDigit: (d) {
-              if (_digits.length < most) setState(() => _digits += d);
-            },
-            onErase: () {
-              if (_digits.isEmpty) return;
-              setState(
-                () => _digits = _digits.substring(0, _digits.length - 1),
-              );
-            },
-          ),
-          VoicePanel(
-            phase: _mic.phase,
-            level: _mic.level,
-            partial: _mic.partial,
-            available: _mic.available,
-            onMic: () => unawaited(_listen()),
-          ),
-        ],
-        bottom: [
-          TailorButton(
-            icon: Icons.check_rounded,
-            label: context.t(T.save),
-            look: ButtonLook.primary,
-            onPressed: _result == null
-                ? null
-                : () => Navigator.pop(context, _result),
-          ),
-        ],
-      ),
+            // Filled in already: it can be saved as it is, or said anew.
+            if (!_entered && _digits.isNotEmpty) voice,
+          ],
+          bottom: [
+            // One at a time, so that no number key is pushed out of sight.
+            if (!_entered && _digits.isEmpty)
+              voice
+            else
+              TailorButton(
+                icon: Icons.check_rounded,
+                label: context.t(T.save),
+                look: ButtonLook.primary,
+                onPressed: _result == null
+                    ? null
+                    : () => Navigator.pop(context, _result),
+              ),
+          ],
+        );
+      },
     );
   }
 }

@@ -71,6 +71,13 @@ class OneShotMic extends ChangeNotifier {
     return heard.failure == null ? heard : null;
   }
 
+  void cancel() {
+    if (phase == VoicePhase.listening) unawaited(_app.speechInput.cancel());
+    if (problem == null) return;
+    problem = null;
+    notifyListeners();
+  }
+
   static Msg listenProblem(ListenReadiness? r) => switch (r) {
     ListenReadiness.ready => T.ready,
     ListenReadiness.untested => T.listenUntested,
