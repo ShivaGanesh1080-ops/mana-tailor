@@ -1,0 +1,859 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../app/app_state.dart';
+import '../../core/calendar_date.dart';
+import '../../core/rupees.dart';
+import '../../data/models.dart';
+import '../../flow/order_draft.dart';
+import '../../flow/order_flow_controller.dart';
+import '../../l10n/texts.dart';
+import '../theme/app_theme.dart';
+import '../widgets/buttons.dart';
+import '../widgets/fabric.dart';
+import '../widgets/garment_glyph.dart';
+import '../widgets/inch_text.dart';
+import '../widgets/keypad.dart';
+import '../widgets/knot.dart';
+import '../widgets/measure_label.dart';
+import '../widgets/page_frame.dart';
+import '../widgets/voice_panel.dart';
+import 'date_list_screen.dart';
+import 'tape_picker_screen.dart';
+import '../widgets/words.dart';
+
+/// Takes one order from the customer's name to the saved delivery date.
+class OrderFlowScreen extends StatefulWidget {
+  const OrderFlowScreen({super.key, this.resume});
+  final OrderDraft? resume;
+
+  @override
+  State<OrderFlowScreen> createState() => _OrderFlowScreenState();
+}
+
+class _OrderFlowScreenState extends State<OrderFlowScreen>
+    with WidgetsBindingObserver {
+  OrderFlowController? _flow;
+  final _text = TextEditingController();
+  var _digits = '';
+  OrderStep? _shownStep;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_begin());
+  }
+
+  Future<void> _begin() async {
+    final app = AppScope.read(context);
+    final flow = await app.newOrderFlow(
+      resume: widget.resume,
+      onSaved: HapticFeedback.lightImpact,
+    );
+    if (!mounted) {
+      flow.dispose();
+      return;
+    }
+    flow.addListener(_onFlow);
+    setState(() => _flow = flow);
+    unawaited(flow.start());
+  }
+
+  void _onFlow() {
+    final flow = _flow!;
+    AppScope.read(context).setListen(flow.listenReadiness);
+    if (flow.step == OrderStep.finished) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (flow.step != _shownStep) {
+      _shownStep = flow.step;
+      _digits = '';
+      _text.text = flow.step == OrderStep.name ? flow.draft.name : '';
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.paused) _flow?.quiet();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _flow
+      ?..removeListener(_onFlow)
+      ..dispose();
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _back() {
+    if (!(_flow?.goBack() ?? false)) Navigator.of(context).pop();
+  }
+
+  Future<void> _openTape(MeasureField field) async {
+    final flow = _flow!..quiet();
+    final result = await Navigator.of(context).push<TapeResult>(
+      MaterialPageRoute(
+        builder: (_) => TapePickerScreen(
+          field: field,
+          initial: flow.draft.values[field.code]?.eighths,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (result) {
+      case TapeValue(:final eighths):
+        await flow.setByTouch(field, eighths);
+      case TapeNotNeeded():
+        await flow.skipField(field);
+      case null:
+        break;
+    }
+  }
+
+  Future<void> _openCalendar() async {
+    final flow = _flow!..quiet();
+    final date = await Navigator.of(context).push<CalendarDate>(
+      MaterialPageRoute(builder: (_) => DateListScreen(today: flow.today)),
+    );
+    if (date != null && mounted) await flow.pickDate(date);
+  }
+
+  Future<void> _photo(PhotoKind kind, {required bool camera}) async {
+    final flow = _flow!..quiet();
+    try {
+      final name = await AppScope.read(context)
+          .addPhoto(flow.orderId!, kind, camera: camera);
+      if (name != null && mounted) flow.photoAdded(kind, name);
+    } on Object catch (e, stack) {
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: stack));
+      if (mounted) flow.photoFailed();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final flow = _flow;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: flow == null
+          ? const Scaffold()
+          : ListenableBuilder(
+              listenable: flow,
+              builder: (context, _) => _page(context, flow),
+            ),
+    );
+  }
+
+  Widget _page(BuildContext context, OrderFlowController flow) {
+    if (flow.rangeQuestion != null) return _rangePage(context, flow);
+    if (flow.unknownWord != null) return _unknownPage(context, flow);
+    return switch (flow.step) {
+      OrderStep.name => _namePage(context, flow),
+      OrderStep.customerMatch => _matchPage(context, flow),
+      OrderStep.garment => _garmentPage(context, flow),
+      OrderStep.measure => _measurePage(context, flow),
+      OrderStep.review || OrderStep.correct => _reviewPage(context, flow),
+      OrderStep.delivery => _deliveryPage(context, flow),
+      OrderStep.saved || OrderStep.finished => _savedPage(context, flow),
+      OrderStep.mobile => _mobilePage(context, flow),
+      OrderStep.design => _designPage(context, flow),
+      OrderStep.price || OrderStep.advance => _moneyPage(context, flow),
+      OrderStep.photos => _photosPage(context, flow),
+    };
+  }
+
+  // --------------------------------------------------------------- shared
+
+  Widget _frame(
+    OrderFlowController flow, {
+    required List<Widget> body,
+    List<Widget> actions = const [],
+    bool mic = true,
+    bool largeMic = false,
+    Widget? headerAction,
+    String? title,
+  }) {
+    final notice = flow.notice;
+    final panel = VoicePanel(
+      phase: flow.phase,
+      level: flow.level,
+      partial: flow.partial,
+      available: flow.canListen,
+      onMic: flow.micPressed,
+      large: largeMic,
+    );
+    final tight = PageFrame.isTight(context);
+    return PageFrame(
+      key: ValueKey((flow.step, flow.rangeQuestion, flow.unknownWord)),
+      onBack: _back,
+      headerAction: headerAction,
+      body: [
+        Heading(title ?? context.t(flow.prompt)),
+        if (notice != null) NoticeCard(context.t(notice)),
+        if (mic && (largeMic || tight)) panel,
+        ...body,
+      ],
+      bottom: [if (mic && !largeMic && !tight) panel, ...actions],
+    );
+  }
+
+  /// Yes and No side by side, or one above the other for very large letters.
+  Widget _yesNo(
+    OrderFlowController flow, {
+    required VoidCallback onYes,
+    required VoidCallback onNo,
+  }) {
+    final sideBySide = !PageFrame.isTight(context);
+    final yes = TailorButton(
+      narrow: sideBySide,
+      icon: Icons.check_rounded,
+      label: context.t(T.yes),
+      look: ButtonLook.primary,
+      onPressed: flow.saving ? null : onYes,
+    );
+    final no = TailorButton(
+      narrow: sideBySide,
+      icon: Icons.edit_rounded,
+      label: context.t(T.no),
+      look: ButtonLook.secondaryTall,
+      onPressed: flow.saving ? null : onNo,
+    );
+    return !sideBySide
+        ? Column(children: [yes, const SizedBox(height: 14), no])
+        : Row(
+            children: [
+              Expanded(child: yes),
+              const SizedBox(width: 12),
+              Expanded(child: no),
+            ],
+          );
+  }
+
+  Widget _skipAction(OrderFlowController flow) => HeaderButton(
+    icon: Icons.skip_next_rounded,
+    label: context.t(T.skip),
+    onPressed: flow.skipExtra,
+  );
+
+  Widget _field(String hint, OrderFlowController flow, {int lines = 1}) =>
+      FabricCard(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+        child: TextField(
+          controller: _text,
+          onTap: flow.quiet,
+          minLines: lines,
+          maxLines: lines == 1 ? 1 : 5,
+          textCapitalization: TextCapitalization.words,
+          textInputAction: lines == 1 ? TextInputAction.done : null,
+          onSubmitted: lines == 1 ? flow.submitName : null,
+          style: AppText.label.copyWith(fontSize: 28),
+          decoration: InputDecoration(
+            border: InputBorder.none,
+            hintText: hint,
+            hintMaxLines: 2,
+            hintStyle: AppText.body.copyWith(color: AppColors.inkSoft),
+            icon: const Icon(
+              Icons.edit_rounded,
+              size: 30,
+              color: AppColors.maroon,
+            ),
+          ),
+        ),
+      );
+
+  // ---------------------------------------------------------------- steps
+
+  Widget _namePage(BuildContext context, OrderFlowController flow) => _frame(
+    flow,
+    largeMic: true,
+    body: [_field(context.t(T.typeName), flow)],
+    actions: [
+      TailorButton(
+        icon: Icons.arrow_forward_rounded,
+        label: context.t(T.next),
+        look: ButtonLook.primary,
+        onPressed: () => flow.submitName(_text.text),
+      ),
+    ],
+  );
+
+  Widget _matchPage(BuildContext context, OrderFlowController flow) {
+    final lang = context.lang;
+    return _frame(
+      flow,
+      body: [
+        for (final c in flow.matches)
+          FabricCard(
+            onTap: () => flow.chooseCustomer(c),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.person_rounded,
+                  size: 44,
+                  color: AppColors.maroon,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Words(
+                        c.name,
+                        style: AppText.label.copyWith(fontSize: 28),
+                      ),
+                      Words(
+                        c.mobile ?? context.t(T.noMobile),
+                        style: AppText.label,
+                      ),
+                      if (c.lastOrderDate case final d?)
+                        Words(
+                          '${context.t(T.lastOrder)}: '
+                          '${c.lastGarment?.name(lang) ?? ''}, '
+                          '${d.dayMonth(lang)} ${d.year}',
+                          style: AppText.body,
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        TailorButton(
+          icon: Icons.person_add_alt_1_rounded,
+          label: context.t(T.newCustomer),
+          onPressed: () => flow.chooseCustomer(null),
+        ),
+      ],
+    );
+  }
+
+  Widget _garmentPage(BuildContext context, OrderFlowController flow) => _frame(
+    flow,
+    body: [
+      for (final g in flow.garments)
+        FabricCard(
+          onTap: () => flow.chooseGarment(g),
+          child: Row(
+            children: [
+              GarmentGlyph(code: g.code),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Words(g.name(context.lang), style: AppText.display),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+
+  List<Widget> _measureLabels(OrderFlowController flow) => [
+    for (final f in flow.draft.garment!.fields)
+      MeasureLabel(
+        key: ValueKey(f.code),
+        field: f,
+        value: flow.draft.values[f.code],
+        skipped: flow.draft.skipped.contains(f.code),
+        asking: flow.asking?.code == f.code,
+        onTap: () => _openTape(f),
+      ),
+  ];
+
+  Widget _measurePage(BuildContext context, OrderFlowController flow) {
+    final missing = flow.draft.missing;
+    return _frame(
+      flow,
+      body: [
+        ..._measureLabels(flow),
+        if (missing.isNotEmpty)
+          TailorButton(
+            icon: Icons.do_not_disturb_on_outlined,
+            label: context.t(T.noneLeft),
+            look: ButtonLook.plain,
+            onPressed: flow.skipMissing,
+          ),
+      ],
+      actions: [
+        TailorButton(
+          icon: missing.isEmpty
+              ? Icons.checklist_rounded
+              : Icons.straighten_rounded,
+          label: missing.isEmpty
+              ? context.t(T.seeAll)
+              : '${context.t(T.next)}: '
+                    '${missing.first.name(context.lang)}',
+          look: ButtonLook.primary,
+          onPressed: missing.isEmpty
+              ? flow.measuresDone
+              : () => _openTape(missing.first),
+        ),
+      ],
+    );
+  }
+
+  Widget _rangePage(BuildContext context, OrderFlowController flow) {
+    final q = flow.rangeQuestion!;
+    return _frame(
+      flow,
+      mic: false,
+      body: [
+        NoticeCard(context.t(T.unusual)),
+        FabricCard(
+          child: Column(
+            children: [
+              Words(q.field.name(context.lang), style: AppText.display),
+              InchText(q.eighths, size: 64, color: AppColors.overdue),
+              const SizedBox(height: 10),
+              Words('${context.t(T.usual)}:', style: AppText.body),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  InchText(q.field.minEighths, size: 26, color: AppColors.ink),
+                  Words('  –  ', style: AppText.label),
+                  InchText(q.field.maxEighths, size: 26, color: AppColors.ink),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+      actions: [
+        TailorButton(
+          icon: Icons.edit_rounded,
+          label: context.t(T.change),
+          look: ButtonLook.primary,
+          onPressed: flow.rejectRange,
+        ),
+        TailorButton(
+          icon: Icons.check_rounded,
+          label: context.t(T.yesRight),
+          onPressed: flow.confirmRange,
+        ),
+      ],
+    );
+  }
+
+  Widget _unknownPage(BuildContext context, OrderFlowController flow) {
+    final word = flow.unknownWord!;
+    return _frame(
+      flow,
+      mic: false,
+      body: [
+        Align(
+          alignment: Alignment.centerLeft,
+          child: InchText(word.eighths!, size: 48),
+        ),
+        for (final f in flow.draft.garment!.fields)
+          TailorButton(
+            icon: Icons.straighten_rounded,
+            label: f.name(context.lang),
+            look: ButtonLook.plain,
+            onPressed: () => flow.teachUnknown(f),
+          ),
+      ],
+      actions: [
+        TailorButton(
+          icon: Icons.close_rounded,
+          label: context.t(T.noneOfThese),
+          onPressed: flow.dismissUnknown,
+        ),
+      ],
+    );
+  }
+
+  Widget _reviewPage(BuildContext context, OrderFlowController flow) {
+    final lang = context.lang;
+    final correcting = flow.step == OrderStep.correct;
+    final draft = flow.draft;
+    return _frame(
+      flow,
+      headerAction: correcting
+          ? null
+          : HeaderButton(
+              icon: Icons.volume_up_rounded,
+              label: context.t(T.readAgain),
+              onPressed: flow.readAgain,
+            ),
+      body: [
+        InfoLabel(
+          icon: Icons.person_rounded,
+          label: context.t(T.nameLabel),
+          value: draft.name,
+          onTap: flow.correctName,
+        ),
+        InfoLabel(
+          icon: Icons.checkroom_rounded,
+          label: context.t(T.garmentLabel),
+          value: draft.garment!.name(lang),
+          onTap: flow.correctGarment,
+        ),
+        if (flow.isSaved)
+          InfoLabel(
+            icon: Icons.event_rounded,
+            label: context.t(T.delivery),
+            value: draft.deliveryDate!.full(lang),
+            onTap: flow.correctDate,
+          ),
+        ..._measureLabels(flow),
+      ],
+      actions: [
+        if (correcting)
+          TailorButton(
+            icon: Icons.volume_up_rounded,
+            label: context.t(T.readAgain),
+            onPressed: flow.readAgain,
+          )
+        else
+          _yesNo(flow, onYes: flow.approve, onNo: flow.reject),
+      ],
+    );
+  }
+
+  Widget _deliveryPage(BuildContext context, OrderFlowController flow) {
+    final options = flow.dateOptions;
+    if (flow.saveFailed) {
+      return _frame(
+        flow,
+        mic: false,
+        body: [_dateCard(flow.draft.deliveryDate!)],
+        actions: [
+          TailorButton(
+            icon: Icons.refresh_rounded,
+            label: context.t(T.tryAgain),
+            look: ButtonLook.primary,
+            onPressed: flow.retrySave,
+          ),
+        ],
+      );
+    }
+    return _frame(
+      flow,
+      body: [
+        if (options.isEmpty) ...[
+          for (final (label, ahead) in const [(T.tomorrow, 1), (T.dayAfter, 2)])
+            TailorButton(
+              icon: Icons.event_available_rounded,
+              label:
+                  '${context.t(label)} – '
+                  '${flow.today.addDays(ahead).weekdayName(context.lang)}',
+              onPressed: () => flow.pickDate(flow.today.addDays(ahead)),
+            ),
+          TailorButton(
+            icon: Icons.calendar_month_rounded,
+            label: context.t(T.calendar),
+            onPressed: _openCalendar,
+          ),
+        ] else ...[
+          for (final d in options)
+            _dateCard(
+              d,
+              onTap: options.length == 2 && !flow.saving
+                  ? () => flow.chooseDate(d)
+                  : null,
+            ),
+          TailorButton(
+            icon: Icons.edit_calendar_rounded,
+            label: context.t(T.otherDate),
+            look: ButtonLook.plain,
+            onPressed: flow.askDateAgain,
+          ),
+        ],
+      ],
+      actions: [
+        if (options.length == 1)
+          TailorButton(
+            icon: Icons.check_rounded,
+            label: context.t(T.yes),
+            look: ButtonLook.primary,
+            onPressed: flow.saving
+                ? null
+                : () => flow.chooseDate(options.single),
+          ),
+      ],
+    );
+  }
+
+  Widget _dateCard(CalendarDate d, {VoidCallback? onTap}) => FabricCard(
+    onTap: onTap,
+    color: onTap == null ? AppColors.cloth : const Color(0xFFFFEFC9),
+    thread: AppColors.maroon,
+    semanticLabel: d.full(context.lang),
+    child: ExcludeSemantics(
+      child: Row(
+        children: [
+          if (onTap != null) ...[
+            const Icon(
+              Icons.touch_app_rounded,
+              size: 36,
+              color: AppColors.maroon,
+            ),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Words(
+                  d.weekdayName(context.lang),
+                  style: AppText.label.copyWith(fontSize: 26),
+                ),
+                Words(d.dayMonth(context.lang), style: AppText.number),
+                Words('${d.year}', style: AppText.label),
+              ],
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _savedPage(BuildContext context, OrderFlowController flow) => _frame(
+    flow,
+    mic: false,
+    title: '',
+    body: [
+      const Center(child: KnotAnimation()),
+      Semantics(
+        liveRegion: true,
+        child: Words(
+          context.t(T.saved),
+          textAlign: TextAlign.center,
+          style: AppText.display.copyWith(
+            fontSize: 42,
+            color: AppColors.peacock,
+          ),
+        ),
+      ),
+      InfoLabel(
+        icon: Icons.event_available_rounded,
+        label: context.t(T.delivery),
+        value: flow.draft.deliveryDate!.full(context.lang),
+      ),
+      TailorButton(
+        icon: Icons.edit_rounded,
+        label: context.t(T.change),
+        onPressed: flow.changeSaved,
+      ),
+      TailorButton(
+        icon: Icons.home_rounded,
+        label: context.t(T.enough),
+        look: ButtonLook.plain,
+        onPressed: flow.finish,
+      ),
+    ],
+    actions: [
+      TailorButton(
+        icon: Icons.playlist_add_rounded,
+        label: context.t(T.addMore),
+        look: ButtonLook.primary,
+        onPressed: flow.addDetails,
+      ),
+    ],
+  );
+
+  // -------------------------------------------------------- extra details
+
+  /// A value heard by voice, waiting for "సరే".
+  Widget _pendingPage(OrderFlowController flow, String value) => _frame(
+    flow,
+    headerAction: _skipAction(flow),
+    body: [
+      FabricCard(
+        child: Words(value, style: AppText.number, textAlign: TextAlign.center),
+      ),
+    ],
+    actions: [
+      _yesNo(
+        flow,
+        onYes: flow.confirmPending,
+        onNo: () {
+          _digits = '';
+          flow.rejectPending();
+        },
+      ),
+    ],
+  );
+
+  static String _spaced(String mobile) => mobile.length <= 5
+      ? mobile
+      : '${mobile.substring(0, 5)} ${mobile.substring(5)}';
+
+  Widget _bigEntry(String shown) => FabricCard(
+    child: SizedBox(
+      width: double.infinity,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(shown.isEmpty ? '—' : shown, style: AppText.number),
+      ),
+    ),
+  );
+
+  Widget _keypad(OrderFlowController flow, int maxDigits) => Keypad(
+    eraseLabel: context.t(T.erase),
+    onDigit: (d) {
+      flow.quiet();
+      if (_digits.length < maxDigits) setState(() => _digits += d);
+    },
+    onErase: () {
+      flow.quiet();
+      if (_digits.isNotEmpty) {
+        setState(() => _digits = _digits.substring(0, _digits.length - 1));
+      }
+    },
+  );
+
+  Widget _mobilePage(BuildContext context, OrderFlowController flow) {
+    final pending = flow.pendingText;
+    if (pending != null) return _pendingPage(flow, _spaced(pending));
+    return _frame(
+      flow,
+      headerAction: _skipAction(flow),
+      body: [_bigEntry(_spaced(_digits)), _keypad(flow, 10)],
+      actions: [
+        TailorButton(
+          icon: Icons.check_rounded,
+          label: context.t(T.save),
+          look: ButtonLook.primary,
+          onPressed: _digits.length == 10 && !flow.saving
+              ? () => flow.submitText(_digits)
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _designPage(BuildContext context, OrderFlowController flow) {
+    final pending = flow.pendingText;
+    if (pending != null) return _pendingPage(flow, pending);
+    return _frame(
+      flow,
+      largeMic: true,
+      headerAction: _skipAction(flow),
+      body: [_field(context.t(T.typeDesign), flow, lines: 2)],
+      actions: [
+        TailorButton(
+          icon: Icons.check_rounded,
+          label: context.t(T.save),
+          look: ButtonLook.primary,
+          onPressed: flow.saving ? null : () => flow.submitText(_text.text),
+        ),
+      ],
+    );
+  }
+
+  Widget _moneyPage(BuildContext context, OrderFlowController flow) {
+    final pending = flow.pendingRupees;
+    if (pending != null) return _pendingPage(flow, Rupees.format(pending));
+    final amount = int.tryParse(_digits);
+    final price = flow.price;
+    return _frame(
+      flow,
+      headerAction: _skipAction(flow),
+      body: [
+        if (flow.step == OrderStep.advance && price != null) ...[
+          Words(
+            '${context.t(T.priceLabel)}: ${Rupees.format(price)}',
+            style: AppText.label,
+          ),
+          if (amount != null && amount <= price)
+            Words(
+              '${context.t(T.balanceLabel)}: ${Rupees.format(price - amount)}',
+              style: AppText.label.copyWith(color: AppColors.peacock),
+            ),
+        ],
+        _bigEntry(amount == null ? '₹' : Rupees.format(amount)),
+        _keypad(flow, 7),
+      ],
+      actions: [
+        TailorButton(
+          icon: Icons.check_rounded,
+          label: context.t(T.save),
+          look: ButtonLook.primary,
+          onPressed: amount != null && amount > 0 && !flow.saving
+              ? () => flow.submitRupees(amount)
+              : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _photosPage(BuildContext context, OrderFlowController flow) {
+    final store = AppScope.of(context).photoStore;
+    return _frame(
+      flow,
+      mic: false,
+      body: [
+        for (final (kind, label) in const [
+          (PhotoKind.cloth, T.photoCloth),
+          (PhotoKind.design, T.photoDesign),
+          (PhotoKind.slip, T.photoSlip),
+        ])
+          FabricCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Words(
+                  context.t(label),
+                  style: AppText.label.copyWith(fontSize: 26),
+                ),
+                const SizedBox(height: 10),
+                if (flow.photos.any((p) => p.kind == kind)) ...[
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    children: [
+                      for (final p in flow.photos)
+                        if (p.kind == kind)
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: Image.file(
+                              store.file(p.fileName),
+                              width: 110,
+                              height: 110,
+                              fit: BoxFit.cover,
+                              cacheWidth: 330,
+                              errorBuilder: (_, _, _) => const Icon(
+                                Icons.broken_image_rounded,
+                                size: 64,
+                              ),
+                            ),
+                          ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
+                TailorButton(
+                  icon: Icons.photo_camera_rounded,
+                  label: context.t(T.camera),
+                  onPressed: () => _photo(kind, camera: true),
+                ),
+                const SizedBox(height: 12),
+                TailorButton(
+                  icon: Icons.photo_library_rounded,
+                  label: context.t(T.gallery),
+                  look: ButtonLook.plain,
+                  onPressed: () => _photo(kind, camera: false),
+                ),
+              ],
+            ),
+          ),
+      ],
+      actions: [
+        TailorButton(
+          icon: Icons.done_all_rounded,
+          label: context.t(T.finished),
+          look: ButtonLook.primary,
+          onPressed: flow.finish,
+        ),
+      ],
+    );
+  }
+}

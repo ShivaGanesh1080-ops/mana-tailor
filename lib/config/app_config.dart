@@ -1,0 +1,23 @@
+import '../l10n/msg.dart';
+
+/// Things that are easy to change in one place.
+///
+/// The name under the launcher icon is separate:
+/// `android/app/src/main/res/values/strings.xml` -> `app_name`.
+abstract final class AppConfig {
+  static const Msg appName = Msg(
+    'మన టైలర్',
+    'Mana Tailor',
+    'मन टेलर',
+    'மன டெய்லர்',
+  );
+
+  /// Longest delivery time accepted from speech ("100 days" is a mishearing).
+  static const int maxDeliveryDays = 365;
+
+  /// Largest rupee amount accepted for one order.
+  static const int maxRupees = 1000000;
+
+  /// The tape picker goes from 0 to this many inches.
+  static const int tapeMaxInches = 80;
+}
