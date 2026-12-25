@@ -19,8 +19,9 @@ import '../widgets/keypad.dart';
 import '../widgets/knot.dart';
 import '../widgets/measure_label.dart';
 import '../widgets/page_frame.dart';
-import '../widgets/voice_panel.dart';
+import '../widgets/talk_frame.dart';
 import 'date_list_screen.dart';
+import 'number_entry_screen.dart';
 import 'tape_picker_screen.dart';
 import '../widgets/words.dart';
 
@@ -160,6 +161,7 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
       OrderStep.name => _namePage(context, flow),
       OrderStep.customerMatch => _matchPage(context, flow),
       OrderStep.garment => _garmentPage(context, flow),
+      OrderStep.reuse => _reusePage(context, flow),
       OrderStep.measure => _measurePage(context, flow),
       OrderStep.review || OrderStep.correct => _reviewPage(context, flow),
       OrderStep.delivery => _deliveryPage(context, flow),
@@ -182,61 +184,28 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     Widget? headerAction,
     String? title,
   }) {
-    final notice = flow.notice;
-    final panel = VoicePanel(
-      phase: flow.phase,
-      level: flow.level,
-      partial: flow.partial,
-      available: flow.canListen,
-      onMic: flow.micPressed,
-      large: largeMic,
-    );
-    final tight = PageFrame.isTight(context);
-    return PageFrame(
+    return TalkFrame(
       key: ValueKey((flow.step, flow.rangeQuestion, flow.unknownWord)),
+      talk: flow,
       onBack: _back,
       headerAction: headerAction,
-      body: [
-        Heading(title ?? context.t(flow.prompt)),
-        if (notice != null) NoticeCard(context.t(notice)),
-        if (mic && (largeMic || tight)) panel,
-        ...body,
-      ],
-      bottom: [if (mic && !largeMic && !tight) panel, ...actions],
+      title: title,
+      mic: mic,
+      largeMic: largeMic,
+      body: body,
+      actions: actions,
     );
   }
 
-  /// Yes and No side by side, or one above the other for very large letters.
   Widget _yesNo(
     OrderFlowController flow, {
     required VoidCallback onYes,
     required VoidCallback onNo,
-  }) {
-    final sideBySide = !PageFrame.isTight(context);
-    final yes = TailorButton(
-      narrow: sideBySide,
-      icon: Icons.check_rounded,
-      label: context.t(T.yes),
-      look: ButtonLook.primary,
-      onPressed: flow.saving ? null : onYes,
-    );
-    final no = TailorButton(
-      narrow: sideBySide,
-      icon: Icons.edit_rounded,
-      label: context.t(T.no),
-      look: ButtonLook.secondaryTall,
-      onPressed: flow.saving ? null : onNo,
-    );
-    return !sideBySide
-        ? Column(children: [yes, const SizedBox(height: 14), no])
-        : Row(
-            children: [
-              Expanded(child: yes),
-              const SizedBox(width: 12),
-              Expanded(child: no),
-            ],
-          );
-  }
+  }) => ChoicePair.yesNo(
+    context,
+    onYes: flow.saving ? null : onYes,
+    onNo: flow.saving ? null : onNo,
+  );
 
   Widget _skipAction(OrderFlowController flow) => HeaderButton(
     icon: Icons.skip_next_rounded,
@@ -373,6 +342,24 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
         onTap: () => _openTape(f),
       ),
   ];
+
+  Widget _reusePage(BuildContext context, OrderFlowController flow) => _frame(
+    flow,
+    body: [
+      for (final f in flow.draft.garment!.fields)
+        if (flow.oldMeasures[f.code] case final v?)
+          MeasureLabel(field: f, value: v, skipped: false, onTap: null),
+    ],
+    actions: [
+      ChoicePair.yesNo(
+        context,
+        onYes: flow.useOldMeasures,
+        onNo: flow.takeNewMeasures,
+        no: context.t(T.newMeasures),
+        noIcon: Icons.straighten_rounded,
+      ),
+    ],
+  );
 
   Widget _measurePage(BuildContext context, OrderFlowController flow) {
     final missing = flow.draft.missing;
@@ -516,7 +503,7 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
           InfoLabel(
             icon: Icons.phone_rounded,
             label: context.t(T.mobileLabel),
-            value: _spaced(m),
+            value: spacedMobile(m),
             onTap: flow.correctMobile,
           ),
         if (draft.price case final p?)
@@ -672,7 +659,7 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
         InfoLabel(
           icon: Icons.phone_rounded,
           label: context.t(T.mobileLabel),
-          value: _spaced(m),
+          value: spacedMobile(m),
         ),
       TailorButton(
         icon: Icons.edit_rounded,
@@ -719,10 +706,6 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     ],
   );
 
-  static String _spaced(String mobile) => mobile.length <= 5
-      ? mobile
-      : '${mobile.substring(0, 5)} ${mobile.substring(5)}';
-
   Widget _bigEntry(String shown) => FabricCard(
     child: SizedBox(
       width: double.infinity,
@@ -749,11 +732,11 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
 
   Widget _mobilePage(BuildContext context, OrderFlowController flow) {
     final pending = flow.pendingText;
-    if (pending != null) return _pendingPage(flow, _spaced(pending));
+    if (pending != null) return _pendingPage(flow, spacedMobile(pending));
     return _frame(
       flow,
       headerAction: _skipAction(flow),
-      body: [_bigEntry(_spaced(_digits)), _keypad(flow, 10)],
+      body: [_bigEntry(spacedMobile(_digits)), _keypad(flow, 10)],
       actions: [
         TailorButton(
           icon: Icons.check_rounded,

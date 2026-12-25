@@ -419,22 +419,17 @@ class _Reader {
   var _dateSeen = false;
 
   int? _date(int i) {
-    for (var end = (i + 8).clamp(0, t.length); end > i; end--) {
-      final words = t.sublist(i, end);
-      if (!DateParser.isDatePhrase(words)) continue;
-      final parse = DateParser(today).parse(words.join(' '));
-      if (parse.problem == DateProblem.notUnderstood) continue;
-      _cut();
-      if (parse.problem != null) {
-        out.problems.add(SentenceProblem.date);
-      } else if (_dateSeen && out.dates.join() != parse.dates.join()) {
-        out.dates = const []; // two different dates: ask
-      } else {
-        out.dates = parse.dates;
-      }
-      _dateSeen = true;
-      return end;
+    final found = DateParser(today).matchAt(t, i);
+    if (found == null) return null;
+    _cut();
+    if (found.date.problem != null) {
+      out.problems.add(SentenceProblem.date);
+    } else if (_dateSeen && out.dates.join() != found.date.dates.join()) {
+      out.dates = const []; // two different dates: ask
+    } else {
+      out.dates = found.date.dates;
     }
-    return null;
+    _dateSeen = true;
+    return found.end;
   }
 }

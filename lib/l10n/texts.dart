@@ -1,3 +1,7 @@
+import '../core/calendar_date.dart';
+import '../core/rupees.dart';
+import '../data/models.dart';
+import 'lang.dart';
 import 'msg.dart';
 
 /// Every fixed text in the app: Telugu, English, Hindi, Tamil.
@@ -745,6 +749,490 @@ abstract final class T {
     'கொடுக்காத அளவுகள்',
   );
   static const or = Msg('లేదా', 'or', 'या', 'அல்லது');
+
+  // Home, status, dates, customers, reminder
+  static const stPending = Msg(
+    'కుట్టాలి',
+    'To stitch',
+    'सिलना है',
+    'தைக்க வேண்டும்',
+  );
+  static const stStitching = Msg(
+    'కుడుతున్నాం',
+    'Stitching',
+    'सिल रहे हैं',
+    'தைக்கிறோம்',
+  );
+  static const stReady = Msg('రెడీ', 'Ready', 'तैयार', 'ரெடி');
+  static const stDelivered = Msg(
+    'ఇచ్చేశాం',
+    'Delivered',
+    'दे दिया',
+    'கொடுத்தாச்சு',
+  );
+  static const doStitching = Msg(
+    'కుట్టడం మొదలైంది',
+    'Stitching started',
+    'सिलाई शुरू',
+    'தைக்க ஆரம்பம்',
+  );
+  static const doReady = Msg(
+    'రెడీ అయింది',
+    'It is ready',
+    'तैयार हो गया',
+    'ரெடி ஆச்சு',
+  );
+  static const doDelivered = Msg(
+    'కస్టమర్‌కి ఇచ్చాం',
+    'Given to customer',
+    'ग्राहक को दिया',
+    'கொடுத்துவிட்டோம்',
+  );
+  static const statusLabel = Msg(
+    'పని ఎంతవరకు వచ్చింది',
+    'How far the work is',
+    'काम कहाँ तक हुआ',
+    'வேலை எந்த நிலையில்',
+  );
+  static const undo = Msg(
+    'వెనక్కి మార్చు',
+    'Undo',
+    'वापस बदलें',
+    'திரும்ப மாற்று',
+  );
+  static const overdue = Msg('ఆలస్యమైనవి', 'Overdue', 'देर हो गई', 'தாமதமானவை');
+  static const dueToday = Msg(
+    'ఈరోజు ఇవ్వాల్సినవి',
+    'To give today',
+    'आज देने हैं',
+    'இன்று கொடுக்க வேண்டியவை',
+  );
+  static const upcoming = Msg(
+    'రాబోయేవి',
+    'Coming up',
+    'आने वाले',
+    'வரப்போகிறவை',
+  );
+  static const noneToday = Msg(
+    'ఈరోజు ఇవ్వాల్సినవి లేవు',
+    'Nothing to give today',
+    'आज कुछ नहीं देना',
+    'இன்று கொடுக்க எதுவும் இல்லை',
+  );
+  static const tooMany = Msg(
+    'ఈ రోజుకి ఆర్డర్లు ఎక్కువగా ఉన్నాయి',
+    'This day has many orders',
+    'इस दिन बहुत ऑर्डर हैं',
+    'இந்த நாளில் ஆர்டர்கள் அதிகம்',
+  );
+  static const customers = Msg(
+    'కస్టమర్లు',
+    'Customers',
+    'ग्राहक',
+    'வாடிக்கையாளர்கள்',
+  );
+  static const deliveredList = Msg(
+    'ఇచ్చేసిన ఆర్డర్లు',
+    'Delivered orders',
+    'दिए हुए ऑर्डर',
+    'கொடுத்த ஆர்டர்கள்',
+  );
+  static const changeDate = Msg(
+    'తేదీ మార్చండి',
+    'Change date',
+    'तारीख बदलें',
+    'தேதி மாற்று',
+  );
+  static const changeDateHelp = Msg(
+    'ఇలా చెప్పండి: లక్ష్మి బ్లౌజ్ ఈరోజు అవ్వలేదు, రేపు ఇస్తాం',
+    'Say it like this: Lakshmi blouse not finished today, will give tomorrow',
+    'ऐसे बोलिए: लक्ष्मी का ब्लाउज़ आज नहीं हुआ, कल देंगे',
+    'இப்படிச் சொல்லுங்கள்: லட்சுமி பிளவுஸ் இன்று முடியவில்லை, நாளை',
+  );
+  static const askWhichToMove = Msg(
+    'ఏ ఆర్డర్ తేదీ మార్చాలి?',
+    'Which order should move?',
+    'किस ऑर्डर की तारीख बदलनी है?',
+    'எந்த ஆர்டரின் தேதியை மாற்ற வேண்டும்?',
+  );
+  static const whichOne = Msg(
+    'ఇందులో ఏది?',
+    'Which one of these?',
+    'इनमें से कौन सा?',
+    'இதில் எது?',
+  );
+  static const askNewDate = Msg(
+    'కొత్త డెలివరీ తేదీ చెప్పండి',
+    'Say the new delivery date',
+    'नई डिलीवरी तारीख बोलिए',
+    'புதிய டெலிவரி தேதி சொல்லுங்கள்',
+  );
+  static const newDate = Msg(
+    'కొత్త తేదీ',
+    'New date',
+    'नई तारीख',
+    'புதிய தேதி',
+  );
+  static const oldDate = Msg(
+    'పాత తేదీ',
+    'Old date',
+    'पुरानी तारीख',
+    'பழைய தேதி',
+  );
+  static const askMove = Msg(
+    'తేదీ మార్చాలా?',
+    'Shall I change the date?',
+    'तारीख बदल दूँ?',
+    'தேதியை மாற்றவா?',
+  );
+  static const dateChanged = Msg(
+    'తేదీ మార్చాను',
+    'The date is changed',
+    'तारीख बदल दी',
+    'தேதியை மாற்றிவிட்டேன்',
+  );
+  static const sameDate = Msg(
+    'ఆ ఆర్డర్‌కి ఇప్పటికే అదే తేదీ ఉంది',
+    'That order already has this date',
+    'उस ऑर्डर की यही तारीख है',
+    'அந்த ஆர்டருக்கு அதே தேதிதான் உள்ளது',
+  );
+  static const noOpenOrders = Msg(
+    'ఇవ్వాల్సిన ఆర్డర్లు లేవు',
+    'There are no open orders',
+    'कोई ऑर्डर बाकी नहीं है',
+    'கொடுக்க வேண்டிய ஆர்டர்கள் இல்லை',
+  );
+  static const tellCustomer = Msg(
+    'కస్టమర్‌కి చెప్పండి',
+    'Tell the customer',
+    'ग्राहक को बताइए',
+    'வாடிக்கையாளரிடம் சொல்லுங்கள்',
+  );
+  static const askTell = Msg(
+    'రెడీ అని రాశాను. కస్టమర్‌కి వాట్సాప్ పంపాలా?',
+    'Marked ready. Send the customer a WhatsApp?',
+    'तैयार लिख दिया। ग्राहक को व्हाट्सऐप भेजें?',
+    'ரெடி என்று எழுதிவிட்டேன். வாட்ஸ்அப் அனுப்பவா?',
+  );
+  static const call = Msg('ఫోన్ చేయండి', 'Call', 'फोन करें', 'அழைக்க');
+  static const whatsApp = Msg('వాట్సాప్', 'WhatsApp', 'व्हाट्सऐप', 'வாட்ஸ்அப்');
+  static const sms = Msg(
+    'మెసేజ్ (SMS)',
+    'Message (SMS)',
+    'मैसेज (SMS)',
+    'மெசேஜ் (SMS)',
+  );
+  static const noWhatsApp = Msg(
+    'ఈ ఫోన్‌లో వాట్సాప్ తెరవలేకపోయాను. మెసేజ్ పంపవచ్చు.',
+    'WhatsApp could not be opened. You can send a message.',
+    'व्हाट्सऐप नहीं खुला। मैसेज भेज सकते हैं।',
+    'வாட்ஸ்அப் திறக்கவில்லை. மெசேஜ் அனுப்பலாம்.',
+  );
+  static const cannotOpen = Msg(
+    'ఇది ఈ ఫోన్‌లో తెరవలేకపోయాను',
+    'This could not be opened on this phone',
+    'यह इस फोन पर नहीं खुला',
+    'இந்த போனில் திறக்க முடியவில்லை',
+  );
+  static const addMobile = Msg(
+    'ఫోన్ నంబర్ రాయండి',
+    'Add mobile number',
+    'फोन नंबर लिखें',
+    'போன் நம்பர் சேர்க்க',
+  );
+  static const pressSend = Msg(
+    'వాట్సాప్ తెరుచుకున్నాక, పంపే బటన్ మీరే నొక్కాలి',
+    'When WhatsApp opens, you press Send yourself',
+    'व्हाट्सऐप खुलने पर भेजने का बटन आप दबाएँ',
+    'வாட்ஸ்அப் திறந்ததும் அனுப்பும் பட்டனை நீங்களே அழுத்துங்கள்',
+  );
+  static const morning = Msg(
+    'శుభోదయం',
+    'Good morning',
+    'सुप्रभात',
+    'காலை வணக்கம்',
+  );
+  static const askFinished = Msg(
+    'అయిపోయిందా?',
+    'Is it finished?',
+    'हो गया?',
+    'முடிந்ததா?',
+  );
+  static const notYet = Msg(
+    'ఇంకా లేదు',
+    'Not yet',
+    'अभी नहीं',
+    'இன்னும் இல்லை',
+  );
+  static const nextOrder = Msg('తర్వాతది', 'Next one', 'अगला', 'அடுத்தது');
+  static const morningDone = Msg(
+    'ఈరోజుకి అన్నీ చూశాం',
+    'That is everything for today',
+    'आज का सब देख लिया',
+    'இன்றைக்கு எல்லாம் பார்த்தாச்சு',
+  );
+  static const findCustomer = Msg(
+    'పేరు లేదా ఫోన్ నంబర్',
+    'Name or mobile number',
+    'नाम या फोन नंबर',
+    'பெயர் அல்லது போன் நம்பர்',
+  );
+  static const nobodyFound = Msg(
+    'ఎవరూ దొరకలేదు',
+    'Nobody found',
+    'कोई नहीं मिला',
+    'யாரும் கிடைக்கவில்லை',
+  );
+  static const sameMeasures = Msg(
+    'ఇవే కొలతలతో కొత్త ఆర్డర్',
+    'New order, same sizes',
+    'इसी नाप से नया ऑर्डर',
+    'இதே அளவில் புதிய ஆர்டர்',
+  );
+  static const orderFor = Msg(
+    'కొత్త ఆర్డర్',
+    'New order',
+    'नया ऑर्डर',
+    'புதிய ஆர்டர்',
+  );
+  static const pastOrders = Msg(
+    'ఇప్పటివరకు ఆర్డర్లు',
+    'All orders',
+    'अब तक के ऑर्डर',
+    'இதுவரை ஆர்டர்கள்',
+  );
+  static const askReuse = Msg(
+    'పోయినసారి కొలతలే వాడాలా?',
+    'Use the sizes from last time?',
+    'पिछली बार वाला नाप ही लें?',
+    'போன முறை அளவுகளையே எடுக்கவா?',
+  );
+  static const newMeasures = Msg(
+    'కొత్త కొలతలు',
+    'New sizes',
+    'नया नाप',
+    'புதிய அளவுகள்',
+  );
+  static const lastTime = Msg(
+    'పోయినసారి',
+    'Last time',
+    'पिछली बार',
+    'போன முறை',
+  );
+  static const reminder = Msg(
+    'ఉదయం గుర్తు చేయడం',
+    'Morning reminder',
+    'सुबह याद दिलाना',
+    'காலை நினைவூட்டல்',
+  );
+  static const reminderTime = Msg(
+    'రోజూ ఈ సమయానికి గుర్తు చేస్తాను',
+    'Every day at this time',
+    'रोज़ इस समय याद दिलाऊँगा',
+    'தினமும் இந்த நேரத்தில் நினைவூட்டுவேன்',
+  );
+  static const reminderOn = Msg(
+    'గుర్తు చేయండి',
+    'Remind me',
+    'याद दिलाएँ',
+    'நினைவூட்டு',
+  );
+  static const reminderOff = Msg(
+    'వద్దు',
+    'No reminder',
+    'नहीं चाहिए',
+    'வேண்டாம்',
+  );
+  static const reminderBlocked = Msg(
+    'గుర్తు చేయడానికి ఫోన్ అనుమతి కావాలి. ఇక్కడ నొక్కండి.',
+    'The phone must allow reminders. Tap here.',
+    'याद दिलाने के लिए फोन की अनुमति चाहिए। यहाँ दबाएँ।',
+    'நினைவூட்ட போனின் அனுமதி வேண்டும். இங்கே அழுத்துங்கள்.',
+  );
+  static const reminderNote = Msg(
+    'కొన్ని ఫోన్లలో బ్యాటరీ ఆదా వల్ల కొన్ని నిమిషాలు ఆలస్యం కావచ్చు',
+    'Battery saving can delay it by some minutes',
+    'बैटरी बचत से कुछ मिनट देर हो सकती है',
+    'பேட்டரி சேமிப்பால் சில நிமிடம் தாமதமாகலாம்',
+  );
+  static const hour = Msg('గంట', 'Hour', 'घंटा', 'மணி');
+  static const minute = Msg('నిమిషాలు', 'Minutes', 'मिनट', 'நிமிடம்');
+  static const dayLimit = Msg(
+    'ఒక రోజుకి ఎన్ని ఆర్డర్లు',
+    'Orders for one day',
+    'एक दिन के ऑर्डर',
+    'ஒரு நாளுக்கு ஆர்டர்கள்',
+  );
+  static const dayLimitHelp = Msg(
+    'ఒక రోజుకి ఇన్ని ఆర్డర్లు ఉంటే హెచ్చరిస్తాను',
+    'I warn you when a day already has this many',
+    'एक दिन में इतने ऑर्डर हों तो बताऊँगा',
+    'ஒரு நாளில் இத்தனை இருந்தால் எச்சரிப்பேன்',
+  );
+  static const fractionStyle = Msg(
+    'చిన్న కొలతలు ఎలా చెప్పాలి',
+    'How to say small parts',
+    'छोटे नाप कैसे बोलें',
+    'சிறு அளவுகளை எப்படிச் சொல்ல',
+  );
+  static const orders = Msg('ఆర్డర్లు', 'orders', 'ऑर्डर', 'ஆர்டர்கள்');
+  static const am = Msg('ఉదయం', 'Morning', 'सुबह', 'காலை');
+  static const pm = Msg('సాయంత్రం', 'Evening', 'शाम', 'மாலை');
+
+  static const money = Msg('డబ్బులు', 'Money', 'पैसे', 'பணம்');
+  static const cash = Msg('నగదు', 'Cash', 'नकद', 'ரொக்கம்');
+  static const upi = Msg('UPI', 'UPI', 'UPI', 'UPI');
+  static const paidLabel = Msg('ఇచ్చినది', 'Paid', 'मिला', 'கொடுத்தது');
+  static const takeMoney = Msg(
+    'డబ్బు ఇచ్చారు',
+    'Money received',
+    'पैसे मिले',
+    'பணம் வந்தது',
+  );
+  static const howPaid = Msg(
+    'ఎలా ఇచ్చారు?',
+    'How was it paid?',
+    'कैसे दिए?',
+    'எப்படிக் கொடுத்தார்கள்?',
+  );
+  static const howMuchPaid = Msg(
+    'ఎన్ని రూపాయలు ఇచ్చారు?',
+    'How many rupees were paid?',
+    'कितने रुपये मिले?',
+    'எவ்வளவு ரூபாய் கொடுத்தார்கள்?',
+  );
+  static const allPaid = Msg(
+    'మొత్తం ఇచ్చేశారు',
+    'Fully paid',
+    'पूरा मिल गया',
+    'முழுவதும் கொடுத்தாச்சு',
+  );
+  static const setPrice = Msg(
+    'ధర రాయండి',
+    'Set the price',
+    'कीमत लिखें',
+    'விலை எழுத',
+  );
+  static const removePayment = Msg(
+    'ఇది తీసేయాలా?',
+    'Remove this payment?',
+    'यह रकम हटाएँ?',
+    'இதை நீக்கவா?',
+  );
+  static const remove = Msg('తీసేయండి', 'Remove', 'हटाएँ', 'நீக்கு');
+  static const priceBelowPaid = Msg(
+    'ఇప్పటికే ఇచ్చిన డబ్బు కంటే ధర తక్కువగా ఉంది',
+    'The price is less than what was already paid',
+    'कीमत मिले हुए पैसे से कम है',
+    'ஏற்கனவே கொடுத்ததை விட விலை குறைவு',
+  );
+  static const dateHistory = Msg(
+    'తేదీ మార్పులు',
+    'Date changes',
+    'तारीख के बदलाव',
+    'தேதி மாற்றங்கள்',
+  );
+  static const changeName = Msg(
+    'పేరు మార్చండి',
+    'Change name',
+    'नाम बदलें',
+    'பெயர் மாற்று',
+  );
+  static const changeMobile = Msg(
+    'నంబర్ మార్చండి',
+    'Change number',
+    'नंबर बदलें',
+    'நம்பர் மாற்று',
+  );
+  static const shopNameLabel = Msg(
+    'షాపు పేరు',
+    'Shop name',
+    'दुकान का नाम',
+    'கடையின் பெயர்',
+  );
+  static const shopNameHelp = Msg(
+    'కస్టమర్‌కి పంపే మెసేజ్ చివర ఈ పేరు ఉంటుంది',
+    'This name ends your messages to customers',
+    'ग्राहक के मैसेज के अंत में यह नाम रहेगा',
+    'வாடிக்கையாளருக்கு அனுப்பும் மெசேஜில் இந்தப் பெயர் இருக்கும்',
+  );
+  static const unusualKeep = Msg(
+    'ఈ కొలత మామూలు కంటే వేరుగా ఉంది. సరైనదేనా?',
+    'This size is unusual. Is it right?',
+    'यह नाप सामान्य से अलग है। सही है?',
+    'இந்த அளவு வழக்கத்தை விட வேறு. சரிதானா?',
+  );
+
+  static Msg status(OrderStatus s) => switch (s) {
+    OrderStatus.pending => stPending,
+    OrderStatus.stitching => stStitching,
+    OrderStatus.ready => stReady,
+    OrderStatus.delivered => stDelivered,
+  };
+
+  /// What the button that moves an order to [s] says.
+  static Msg moveTo(OrderStatus s) => switch (s) {
+    OrderStatus.pending => stPending,
+    OrderStatus.stitching => doStitching,
+    OrderStatus.ready => doReady,
+    OrderStatus.delivered => doDelivered,
+  };
+
+  static Msg daysLate(int n) => Msg(
+    '$n రోజులు ఆలస్యం',
+    n == 1 ? '1 day late' : '$n days late',
+    '$n दिन देर',
+    '$n நாள் தாமதம்',
+  );
+
+  // Messages for the customer. The person always presses Send.
+  static Msg _greet(String name) => Msg(
+    'నమస్తే $name గారు,',
+    'Namaste $name,',
+    'नमस्ते $name जी,',
+    'வணக்கம் $name,',
+  );
+  static Msg _letter(String name, Msg body, String shop) =>
+      Msg.build((l) => '${_greet(name).of(l)}\n${body.of(l)}\n– $shop');
+  static Msg readyMessage(String name, Msg garment, int? balance, String shop) {
+    final due = balance == null || balance <= 0 ? null : Rupees.format(balance);
+    return _letter(
+      name,
+      Msg(
+        'మీ ${garment.te} రెడీ అయింది. వచ్చి తీసుకోండి.'
+            '${due == null ? '' : '\nఇవ్వాల్సినది: $due'}',
+        'Your ${garment.en} is ready. Please come and collect it.'
+            '${due == null ? '' : '\nBalance: $due'}',
+        'आपका ${garment.hi} तैयार है। आकर ले जाइए।'
+            '${due == null ? '' : '\nबाकी रकम: $due'}',
+        'உங்கள் ${garment.ta} ரெடி. வந்து வாங்கிக்கொள்ளுங்கள்.'
+            '${due == null ? '' : '\nபாக்கி: $due'}',
+      ),
+      shop,
+    );
+  }
+
+  static Msg dateMessage(
+    String name,
+    Msg garment,
+    CalendarDate date,
+    String shop, {
+    required bool changed,
+  }) => _letter(
+    name,
+    Msg(
+      'మీ ${garment.te} ${changed ? 'డెలివరీ తేదీ మారింది. కొత్త తేదీ' : 'డెలివరీ తేదీ'}: '
+          '${date.full(Lang.te)}.',
+      '${changed ? 'The delivery date of your ${garment.en} has changed to' : 'Your ${garment.en} will be ready on'} '
+          '${date.full(Lang.en)}.',
+      'आपके ${garment.hi} की ${changed ? 'नई ' : ''}डिलीवरी तारीख: '
+          '${date.full(Lang.hi)}.',
+      'உங்கள் ${garment.ta} ${changed ? 'புதிய ' : ''}டெலிவரி தேதி: '
+          '${date.full(Lang.ta)}.',
+    ),
+    shop,
+  );
 
   static Msg howMuch(Msg field) => Msg(
     '${field.te} ఎంత?',

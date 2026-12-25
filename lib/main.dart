@@ -12,6 +12,7 @@ import 'app/app_state.dart';
 import 'data/db/app_database.dart';
 import 'data/repositories/sqlite_repositories.dart';
 import 'l10n/texts.dart';
+import 'services/phone.dart';
 import 'services/photo_store.dart';
 import 'services/voice.dart';
 import 'ui/theme/app_theme.dart';
@@ -62,7 +63,13 @@ Future<AppState> _open() async {
     speechOutput: voice.output,
     photoSource: DevicePhotoSource(),
     photoStore: PhotoStore(Directory(p.join(documents.path, 'photos'))),
+    designs: SqliteDesignRepository(db),
+    phone: AndroidPhone(),
+    reminders: AndroidReminders(),
   );
+  db.onWrite = (table) {
+    if (table == 'orders' || table == 'customers') state.ordersChanged();
+  };
   await state.load();
   return state;
 }

@@ -25,6 +25,7 @@ enum OrderStep {
   name,
   customerMatch,
   garment,
+  reuse,
   measure,
   review,
   correct,
@@ -145,9 +146,15 @@ class OrderFlowController extends Conversation {
   // ------------------------------------------------------------ conversation
 
   /// Starts, or carries on from the first unanswered question.
-  Future<void> start() {
+  Future<void> start() async {
     if (draft.name.isEmpty) return _goName();
     if (draft.garment == null) return _goGarment();
+    if (draft.values.isEmpty && _waitingMeasures == null) {
+      final mine = ++turn;
+      final old = await _oldMeasures();
+      if (mine != turn) return;
+      if (old.isNotEmpty) return _goReuse(old);
+    }
     if (rangeQuestion != null || unknownWord != null) {
       final word = unknownWord;
       if (step != OrderStep.review && step != OrderStep.correct) {
@@ -164,6 +171,65 @@ class OrderFlowController extends Conversation {
     asking = missing.first;
     return ask(_howMuch(missing.first), problem: _takeMissed());
   }
+
+  // ------------------------------------------------------ last time's sizes
+
+  /// Sizes from this customer's last order of the same garment.
+  Map<String, MeasuredValue> oldMeasures = const {};
+
+  /// The customer and garment already asked about, so it is asked once.
+  (String, String)? _reuseAsked;
+
+  Future<Map<String, MeasuredValue>> _oldMeasures() async {
+    final customer = draft.customer;
+    final garment = draft.garment!;
+    if (customer == null || isSaved) return const {};
+    if (_reuseAsked == (customer.id, garment.id)) return const {};
+    _reuseAsked = (customer.id, garment.id);
+    return orders.lastMeasures(customer.id, garment.id);
+  }
+
+  Future<void> _goReuse(Map<String, MeasuredValue> old) {
+    _enter(OrderStep.reuse);
+    oldMeasures = old;
+    final said = [
+      for (final f in draft.garment!.fields)
+        if (old[f.code] case final v?)
+          '${f.name(lang)}, ${spoken.measurement(v.eighths)}',
+    ];
+    return ask(
+      T.askReuse,
+      say: '${tr(T.lastTime)}: ${said.join('. ')}. ${tr(T.askReuse)}',
+      problem: _takeMissed(),
+    );
+  }
+
+  Future<void> useOldMeasures() {
+    draft.values.addAll(oldMeasures);
+    _readBackSoon = true;
+    _persist();
+    return _advance();
+  }
+
+  Future<void> takeNewMeasures() => _advance();
+
+  Future<void> _heardReuse(String text) {
+    final tokens = Tokenizer.tokens(text);
+    final yesNo = AnswerParser.yesNo(text);
+    if (yesNo == YesNo.yes || tokens.any(_sameWords.contains)) {
+      return useOldMeasures();
+    }
+    if (yesNo == YesNo.no || AnswerParser.saysNew(text)) {
+      return takeNewMeasures();
+    }
+    return again(T.sayYesOrNo);
+  }
+
+  /// "అవే": the same ones.
+  static final _sameWords = Tokenizer.words(const {
+    'అవే', 'పాతవే', 'పాతవి', 'పాత', 'same', 'old', 'वही', 'पुराना', //
+    'पुराने', 'அதே', 'பழைய',
+  });
 
   // -------------------------------------------------- everything in one go
 
@@ -190,6 +256,7 @@ class OrderFlowController extends Conversation {
             s.hasExtras ||
             s.problems.contains(SentenceProblem.garment),
       OrderStep.garment => s.name != null || s.hasMeasures || s.hasExtras,
+      OrderStep.reuse => s.hasMeasures || s.hasExtras,
       OrderStep.measure => s.name != null || s.hasExtras || s.confirm,
       OrderStep.delivery =>
         s.hasMeasures ||
@@ -198,7 +265,17 @@ class OrderFlowController extends Conversation {
             s.advance != null,
       _ => s.name != null || s.hasExtras || s.confirm && s.hasMeasures,
     };
-    return several ? _useSentence(s) : null;
+    if (!several) return null;
+    if (step == OrderStep.reuse) {
+      // "అవును, నడుము 30": last time's sizes with a change.
+      final first = Tokenizer.tokens(text).first;
+      if (_sameWords.contains(first) ||
+          AnswerParser.yesNo(first) == YesNo.yes) {
+        draft.values.addAll(oldMeasures);
+        _readBackSoon = true;
+      }
+    }
+    return _useSentence(s);
   }
 
   Future<void> _useSentence(OrderSentence s) async {
@@ -355,6 +432,7 @@ class OrderFlowController extends Conversation {
     OrderStep.name => submitName(_cleanName(text)),
     OrderStep.customerMatch => _heardMatch(text),
     OrderStep.garment => _heardGarment(text),
+    OrderStep.reuse => _heardReuse(text),
     OrderStep.measure => _heardMeasure(text),
     OrderStep.review => _heardReview(text),
     OrderStep.correct => _heardCorrection(text),
@@ -922,6 +1000,7 @@ class OrderFlowController extends Conversation {
       advance: draft.advance,
       advancePaidOn: today,
       designNote: draft.designNote,
+      designId: draft.designId,
     );
     final fresh = draft.transcripts.sublist(_savedTranscripts);
     try {
@@ -1059,6 +1138,22 @@ class OrderFlowController extends Conversation {
     );
   }
 
+  /// A design tapped in the catalogue. Its price is used only when no other
+  /// price was given.
+  Future<void> chooseDesign(Design design) {
+    final newPrice = price == null ? design.priceRupees : null;
+    return _storeExtra(
+      () => draft
+        ..designId = design.id
+        ..designNote = design.name
+        ..price = newPrice ?? draft.price,
+      () async {
+        await orders.setDesign(orderId!, design);
+        if (newPrice != null) await orders.setPrice(orderId!, newPrice);
+      },
+    );
+  }
+
   Future<void> submitRupees(int rupees) {
     final ask = step == OrderStep.price ? T.askPrice : T.askAdvance;
     if (rupees <= 0 || rupees > AppConfig.maxRupees) {
@@ -1150,7 +1245,8 @@ class OrderFlowController extends Conversation {
         unawaited(_goReview());
       case OrderStep.customerMatch || OrderStep.garment:
         unawaited(_goName());
-      case OrderStep.measure:
+      case OrderStep.reuse || OrderStep.measure:
+        _reuseAsked = null;
         unawaited(_goGarment());
       case OrderStep.review || OrderStep.correct:
         unawaited(_goMeasure());

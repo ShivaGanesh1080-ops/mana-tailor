@@ -21,6 +21,12 @@ abstract final class AppConfig {
   /// Orders for one day before the app warns; can be changed in Settings.
   static const int defaultDayLimit = 5;
 
+  /// Morning reminder, in minutes after midnight: 7:30.
+  static const int defaultReminderMinute = 7 * 60 + 30;
+
+  /// Reminders are written down this many days ahead.
+  static const int reminderDays = 90;
+
   /// The tape picker goes from 0 to this many inches.
   static const int tapeMaxInches = 80;
 }

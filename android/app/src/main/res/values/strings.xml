@@ -2,4 +2,6 @@
 <resources>
     <!-- The name under the launcher icon. Also change lib/config/app_config.dart. -->
     <string name="app_name">మన టైలర్</string>
+    <!-- Shown in the phone's own notification settings. -->
+    <string name="reminder_channel">ఉదయం గుర్తు చేయడం</string>
 </resources>

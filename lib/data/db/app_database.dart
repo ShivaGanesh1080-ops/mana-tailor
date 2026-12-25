@@ -10,11 +10,15 @@ typedef Row = Map<String, Object?>;
 
 /// Opens the database and adds the columns every record must have.
 class AppDatabase {
-  AppDatabase._(this.db, this.shopId, this._now);
+  AppDatabase._(this.db, this._shopId, this._now);
 
   final Database db;
-  final String shopId;
+  String _shopId;
+  String get shopId => _shopId;
   final DateTime Function() _now;
+
+  /// Told the table's name whenever a row was written.
+  void Function(String table)? onWrite;
 
   static const _uuid = Uuid();
   static String newId() => _uuid.v4();
@@ -32,13 +36,26 @@ class AppDatabase {
         onCreate: (db, version) async {
           final batch = db.batch();
           schemaV1.forEach(batch.execute);
+          schemaV2.forEach(batch.execute);
           _seed(batch, now().toUtc().toIso8601String());
+          await batch.commit(noResult: true);
+        },
+        onUpgrade: (db, from, to) async {
+          final batch = db.batch();
+          if (from < 2) schemaV2.forEach(batch.execute);
           await batch.commit(noResult: true);
         },
       ),
     );
+    final app = AppDatabase._(db, '', now);
+    await app.readShop();
+    return app;
+  }
+
+  /// Finds the shop again; a restored backup can bring another one.
+  Future<void> readShop() async {
     final shop = await db.query('shops', columns: ['id'], limit: 1);
-    return AppDatabase._(db, shop.single['id']! as String, now);
+    _shopId = shop.single['id']! as String;
   }
 
   static void _seed(Batch batch, String at) {
@@ -115,6 +132,7 @@ class AppDatabase {
       'updated_at': at,
       ...values,
     });
+    onWrite?.call(table);
     return id;
   }
 
@@ -131,6 +149,7 @@ class AppDatabase {
       whereArgs: [id, shopId],
     );
     if (changed != 1) throw StateError('$table row $id was not found');
+    onWrite?.call(table);
   }
 
   Future<void> close() => db.close();

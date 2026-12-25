@@ -247,6 +247,7 @@ class DateParser {
   /// "Not finished today" says nothing about the new date.
   static final _notDone = Tokenizer.words(const {
     'అవ్వలేదు', 'అవలేదు', 'కాలేదు', 'కాదు', 'అవ్వదు', 'అవదు', 'కుదరదు', //
+    'అవ్వలే', 'కాలే', 'కుదరలేదు', 'పూర్తవ్వలేదు', 'పూర్తికాలేదు', 'not',
     'नहीं',
     'हुआ',
     'हुई',
@@ -302,6 +303,24 @@ class DateParser {
               _fillers.contains(w),
         );
   }
+
+  /// The longest date starting at word [i] of a sentence, with the index after
+  /// it. Null when there is none; a clear but impossible date keeps its
+  /// problem.
+  ({DateParse date, int end})? matchAt(List<String> t, int i) {
+    for (var end = (i + 8).clamp(0, t.length); end > i; end--) {
+      final words = t.sublist(i, end);
+      if (!isDatePhrase(words)) continue;
+      final date = parse(words.join(' '));
+      if (date.problem != DateProblem.notUnderstood) {
+        return (date: date, end: end);
+      }
+    }
+    return null;
+  }
+
+  static bool saysToday(List<String> tokens) =>
+      _join(tokens).any(_todayWords.contains);
 
   /// "ఇవ్వాలి", "డెలివరీ": said around a date, with no day of their own.
   static bool isDateFiller(String word) => _fillers.contains(word);

@@ -18,6 +18,7 @@ class OrderDraft {
   List<CalendarDate> dateChoices = const [];
   String? mobile;
   String? designNote;
+  String? designId;
   int? price;
   int? advance;
 
@@ -43,6 +44,7 @@ class OrderDraft {
     'dates': [for (final d in dateChoices) d.toIso()],
     'mobile': mobile,
     'design': designNote,
+    'designId': designId,
     'price': price,
     'advance': advance,
     'transcripts': [
@@ -94,6 +96,7 @@ class OrderDraft {
         ]
         ..mobile = json['mobile'] as String?
         ..designNote = json['design'] as String?
+        ..designId = json['designId'] as String?
         ..price = json['price'] as int?
         ..advance = json['advance'] as int?;
       for (final t in (json['transcripts']! as List).cast<Map>()) {

@@ -350,7 +350,10 @@ void main() {
     flow.finish();
     final d = await only();
     expect(d.summary.customer.mobile, '9848022338');
-    expect((d.priceRupees, d.paidRupees.single, d.balance), (1200, 500, 700));
+    expect(
+      (d.priceRupees, d.payments.single.rupees, d.balance),
+      (1200, 500, 700),
+    );
     expect(d.designNote, isNull);
   });
 

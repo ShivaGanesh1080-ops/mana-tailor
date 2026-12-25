@@ -1,4 +1,5 @@
 import '../../core/calendar_date.dart';
+import '../../l10n/lang.dart';
 import '../models.dart';
 
 /// The app talks only to these interfaces, never to SQLite directly, so the
@@ -7,6 +8,35 @@ import '../models.dart';
 abstract interface class CatalogRepository {
   /// Garments in display order, each with its active measurement fields.
   Future<List<Garment>> garments();
+
+  /// The shop's name, used under messages to customers.
+  Future<String> shopName();
+  Future<void> setShopName(String name);
+
+  /// The same, with the switched-off fields too, for Settings.
+  Future<List<Garment>> allGarments();
+  Future<void> renameField(String fieldId, String name, Lang lang);
+  Future<void> setFieldRange(String fieldId, int minEighths, int maxEighths);
+  Future<void> setFieldActive(String fieldId, {required bool active});
+
+  /// Swaps a field with the one above it.
+  Future<void> moveFieldUp(Garment garment, MeasureField field);
+  Future<void> addField(Garment garment, String name);
+}
+
+abstract interface class DesignRepository {
+  /// Newest first.
+  Future<List<Design>> all();
+
+  /// Adds a design, or changes the one with [id].
+  Future<void> save({
+    required String name,
+    required Garment garment,
+    int? priceRupees,
+    String? fileName,
+    String? id,
+  });
+  Future<void> delete(String id);
 }
 
 /// What stopped a new word from being saved.
@@ -32,6 +62,12 @@ abstract interface class CustomerRepository {
   /// Customers with exactly this name (ignoring spaces and case).
   Future<List<Customer>> withName(String name);
   Future<void> setMobile(String customerId, String mobile);
+  Future<void> setName(String customerId, String name);
+  Future<Customer?> byId(String id);
+
+  /// Part of a name or of a mobile number. Empty text lists everybody, the
+  /// most recently used first.
+  Future<List<Customer>> search(String text);
 }
 
 abstract interface class OrderRepository {
@@ -45,6 +81,39 @@ abstract interface class OrderRepository {
     OrderInput input,
     List<Transcript> newTranscripts,
   );
+
+  /// Everything not yet delivered, earliest delivery date first.
+  Future<List<OrderSummary>> open();
+  Future<List<OrderSummary>> ofCustomer(String customerId);
+  Future<void> setStatus(String orderId, OrderStatus status);
+
+  /// Changes the date and adds the change to the date history.
+  Future<void> changeDate(String orderId, CalendarDate date);
+  Future<void> addPayment(
+    String orderId,
+    int rupees,
+    PayMethod method,
+    CalendarDate paidOn,
+  );
+  Future<void> deletePayment(String paymentId);
+
+  /// A null [value] means "not given".
+  Future<void> setMeasurement(
+    String orderId,
+    MeasureField field,
+    MeasuredValue? value,
+  );
+  Future<void> setStyle(String orderId, GarmentStyle style);
+  Future<void> setDesign(String orderId, Design design);
+
+  /// The newest values taken for this customer and garment, by field code.
+  Future<Map<String, MeasuredValue>> lastMeasures(
+    String customerId,
+    String garmentId,
+  );
+
+  /// Delivered orders, the latest first.
+  Future<List<OrderSummary>> delivered({int limit = 100});
 
   /// Orders for [day] that are not yet delivered.
   Future<int> openOn(CalendarDate day, {String? except});
@@ -74,6 +143,10 @@ abstract final class SettingKeys {
   static const voiceIntroSeen = 'voice_intro_seen';
   static const fractionStyle = 'fraction_style';
   static const dayLimit = 'day_limit';
+  static const reminderOn = 'reminder_on';
+  static const reminderTime = 'reminder_time';
+  static const lastMorning = 'last_morning';
+  static const lastBackup = 'last_backup';
   static const orderDraft = 'order_draft';
   static const pendingPhoto = 'pending_photo';
 }

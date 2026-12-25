@@ -7,6 +7,8 @@ import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/page_frame.dart';
 import 'dictionary_screen.dart';
+import 'preference_screens.dart';
+import 'text_entry_screen.dart';
 import 'voice_check_screen.dart';
 import '../widgets/words.dart';
 
@@ -36,6 +38,42 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 10),
+        TailorButton(
+          icon: Icons.alarm_rounded,
+          label: context.t(T.reminder),
+          look: ButtonLook.plain,
+          onPressed: () => open(const ReminderScreen()),
+        ),
+        TailorButton(
+          icon: Icons.event_busy_rounded,
+          label: '${context.t(T.dayLimit)}: ${app.dayLimit}',
+          look: ButtonLook.plain,
+          onPressed: () => open(const DayLimitScreen()),
+        ),
+        if (app.lang == Lang.te)
+          TailorButton(
+            icon: Icons.straighten_rounded,
+            label: context.t(T.fractionStyle),
+            look: ButtonLook.plain,
+            onPressed: () => open(const FractionStyleScreen()),
+          ),
+        TailorButton(
+          icon: Icons.storefront_rounded,
+          label: '${context.t(T.shopNameLabel)}: ${app.shopName}',
+          look: ButtonLook.plain,
+          onPressed: () async {
+            final name = await Navigator.of(context).push<String>(
+              MaterialPageRoute(
+                builder: (_) => TextEntryScreen(
+                  title: T.shopNameLabel,
+                  help: T.shopNameHelp,
+                  initial: app.shopName,
+                ),
+              ),
+            );
+            if (name != null) await app.setShopName(name);
+          },
+        ),
         TailorButton(
           icon: Icons.record_voice_over_rounded,
           label: context.t(T.teachWords),

@@ -2,10 +2,13 @@ import 'dart:convert';
 
 import 'package:sqflite/sqflite.dart';
 
+import '../../config/app_config.dart';
 import '../../core/calendar_date.dart';
+import '../../core/eighths.dart';
 import '../../core/voice/number_parser.dart';
 import '../../core/voice/tokenizer.dart';
 import '../db/app_database.dart';
+import '../../l10n/lang.dart';
 import '../../l10n/msg.dart';
 import '../models.dart';
 import 'repositories.dart';
@@ -23,6 +26,141 @@ class SqliteCatalogRepository implements CatalogRepository {
 
   @override
   Future<List<Garment>> garments() => _loadGarments(_app, activeOnly: true);
+
+  @override
+  Future<String> shopName() async =>
+      (await _app.db.query(
+            'shops',
+            where: 'id = ?',
+            whereArgs: [_app.shopId],
+          )).single['name']!
+          as String;
+
+  @override
+  Future<void> setShopName(String name) =>
+      _app.update(_app.db, 'shops', _app.shopId, {'name': name.trim()});
+
+  @override
+  Future<List<Garment>> allGarments() => _loadGarments(_app, activeOnly: false);
+
+  @override
+  Future<void> renameField(String fieldId, String name, Lang lang) =>
+      _app.update(_app.db, 'measurement_fields', fieldId, {
+        'name_${lang.name}': name.trim(),
+      });
+
+  @override
+  Future<void> setFieldRange(String fieldId, int min, int max) => _app.update(
+    _app.db,
+    'measurement_fields',
+    fieldId,
+    {'min_eighths': min, 'max_eighths': max},
+  );
+
+  @override
+  Future<void> setFieldActive(String fieldId, {required bool active}) =>
+      _app.update(_app.db, 'measurement_fields', fieldId, {
+        'active': active ? 1 : 0,
+      });
+
+  @override
+  Future<void> moveFieldUp(Garment garment, MeasureField field) =>
+      _app.db.transaction((tx) async {
+        final order = [for (final f in garment.fields) f.id];
+        final at = order.indexOf(field.id);
+        if (at <= 0) return;
+        order
+          ..removeAt(at)
+          ..insert(at - 1, field.id);
+        for (final (i, id) in order.indexed) {
+          await _app.update(tx, 'measurement_fields', id, {'sort_order': i});
+        }
+      });
+
+  @override
+  Future<void> addField(Garment garment, String name) =>
+      _app.db.transaction((tx) async {
+        final text = name.trim();
+        final code = 'own_${AppDatabase.newId()}';
+        await _app.insert(tx, 'measurement_fields', {
+          'garment_type_id': garment.id,
+          'code': code,
+          for (final l in Lang.values) 'name_${l.name}': text,
+          'min_eighths': 1,
+          'max_eighths': AppConfig.tapeMaxInches * Eighths.perInch,
+          'sort_order': garment.fields.length,
+        });
+        // Its name is also the word that means it, if that word is free.
+        final tokens = Tokenizer.tokens(text);
+        final taken = await tx.query(
+          'dictionary_words',
+          where: "shop_id = ? AND kind = 'field' AND spoken_key = ?",
+          whereArgs: [_app.shopId, tokens.join()],
+        );
+        if (tokens.isNotEmpty && taken.isEmpty) {
+          await _app.insert(tx, 'dictionary_words', {
+            'kind': WordKind.field.name,
+            'target': code,
+            'spoken': tokens.join(' '),
+            'spoken_key': tokens.join(),
+            'verified': 1,
+          });
+        }
+      });
+}
+
+class SqliteDesignRepository implements DesignRepository {
+  SqliteDesignRepository(this._app);
+  final AppDatabase _app;
+
+  @override
+  Future<List<Design>> all() async {
+    final rows = await _app.db.query(
+      'designs',
+      where: 'shop_id = ?',
+      whereArgs: [_app.shopId],
+      orderBy: 'created_at DESC, rowid DESC',
+    );
+    final garments = await _loadGarments(_app, activeOnly: false);
+    return [
+      for (final r in rows)
+        Design(
+          id: r['id']! as String,
+          name: r['name']! as String,
+          garment: garments.firstWhere((g) => g.id == r['garment_type_id']),
+          priceRupees: r['price_rupees'] as int?,
+          fileName: r['file_name'] as String?,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> save({
+    required String name,
+    required Garment garment,
+    int? priceRupees,
+    String? fileName,
+    String? id,
+  }) async {
+    final values = {
+      'name': name.trim(),
+      'garment_type_id': garment.id,
+      'price_rupees': priceRupees,
+      'file_name': fileName,
+    };
+    if (id == null) {
+      await _app.insert(_app.db, 'designs', values);
+    } else {
+      await _app.update(_app.db, 'designs', id, values);
+    }
+  }
+
+  @override
+  Future<void> delete(String id) => _app.db.delete(
+    'designs',
+    where: 'id = ? AND shop_id = ?',
+    whereArgs: [id, _app.shopId],
+  );
 }
 
 /// Old orders may use a garment or field that was later switched off, so
@@ -42,7 +180,7 @@ Future<List<Garment>> _loadGarments(
     'measurement_fields',
     where: 'shop_id = ?$active',
     whereArgs: [app.shopId],
-    orderBy: 'sort_order',
+    orderBy: 'sort_order, rowid',
   );
   return [
     for (final g in garments)
@@ -59,6 +197,7 @@ Future<List<Garment>> _loadGarments(
                 names: _names(f),
                 minEighths: f['min_eighths']! as int,
                 maxEighths: f['max_eighths']! as int,
+                active: f['active'] == 1,
               ),
         ],
       ),
@@ -146,17 +285,36 @@ class SqliteCustomerRepository implements CustomerRepository {
   final AppDatabase _app;
 
   @override
-  Future<List<Customer>> withName(String name) async {
+  Future<List<Customer>> withName(String name) =>
+      _find('c.name_key = ?', [customerNameKey(name)]);
+
+  @override
+  Future<Customer?> byId(String id) async =>
+      (await _find('c.id = ?', [id])).firstOrNull;
+
+  @override
+  Future<List<Customer>> search(String text) {
+    final digits = text.replaceAll(RegExp(r'\D'), '');
+    if (digits.length >= 3) return _find('instr(c.mobile, ?) > 0', [digits]);
+    final key = Tokenizer.key(text);
+    return key.isEmpty
+        ? _find('1 = 1', const [])
+        : _find('instr(c.name_key, ?) > 0', [key]);
+  }
+
+  Future<List<Customer>> _find(String where, List<Object?> args) async {
     final rows = await _app.db.rawQuery(
       '''
-SELECT c.*, o.delivery_date, o.garment_type_id
+SELECT c.*, o.delivery_date, o.garment_type_id,
+  (SELECT COUNT(*) FROM orders WHERE customer_id = c.id) AS order_count
 FROM customers c
 LEFT JOIN orders o ON o.id = (
   SELECT id FROM orders WHERE customer_id = c.id
   ORDER BY created_at DESC LIMIT 1)
-WHERE c.shop_id = ? AND c.name_key = ?
-ORDER BY c.updated_at DESC''',
-      [_app.shopId, customerNameKey(name)],
+WHERE c.shop_id = ? AND $where
+ORDER BY COALESCE(o.created_at, c.updated_at) DESC
+LIMIT 200''',
+      [_app.shopId, ...args],
     );
     if (rows.isEmpty) return const [];
     final garments = await _loadGarments(_app, activeOnly: false);
@@ -172,9 +330,18 @@ ORDER BY c.updated_at DESC''',
           lastGarment: garments
               .where((g) => g.id == r['garment_type_id'])
               .firstOrNull,
+          orderCount: r['order_count']! as int,
         ),
     ];
   }
+
+  @override
+  Future<void> setName(String customerId, String name) => _app.update(
+    _app.db,
+    'customers',
+    customerId,
+    {'name': name.trim(), 'name_key': customerNameKey(name)},
+  );
 
   @override
   Future<void> setMobile(String customerId, String mobile) =>
@@ -331,16 +498,158 @@ class SqliteOrderRepository implements OrderRepository {
     if (input.mobile case final m?) {
       await _app.update(tx, 'customers', customerId, {'mobile': m});
     }
-    if (input.price != null || input.designNote != null) {
+    if (input.price != null ||
+        input.designNote != null ||
+        input.designId != null) {
       await _app.update(tx, 'orders', orderId, {
         'price_rupees': ?input.price,
         'design_note': ?input.designNote,
+        'design_id': ?input.designId,
       });
     }
     if (input.advance case final a?) {
       await _writeAdvance(tx, orderId, a, input.advancePaidOn!);
     }
   }
+
+  @override
+  Future<List<OrderSummary>> open() => _list(
+    "AND o.status != 'delivered' ORDER BY o.delivery_date, o.created_at",
+  );
+
+  @override
+  Future<List<OrderSummary>> ofCustomer(String customerId) =>
+      _list('AND o.customer_id = ? ORDER BY o.created_at DESC', [customerId]);
+
+  @override
+  Future<List<OrderSummary>> delivered({int limit = 100}) => _list(
+    "AND o.status = 'delivered' ORDER BY o.updated_at DESC LIMIT ?",
+    [limit],
+  );
+
+  @override
+  Future<Map<String, MeasuredValue>> lastMeasures(
+    String customerId,
+    String garmentId,
+  ) async {
+    final rows = await _app.db.rawQuery(
+      '''
+SELECT f.code, m.value_eighths, m.source, m.range_confirmed
+FROM order_measurements m
+JOIN measurement_fields f ON f.id = m.field_id AND f.active = 1
+WHERE m.order_id = (
+  SELECT id FROM orders
+  WHERE customer_id = ? AND garment_type_id = ? AND shop_id = ?
+    AND EXISTS (SELECT 1 FROM order_measurements WHERE order_id = orders.id)
+  ORDER BY created_at DESC LIMIT 1)''',
+      [customerId, garmentId, _app.shopId],
+    );
+    return {
+      for (final r in rows)
+        r['code']! as String: MeasuredValue(
+          eighths: r['value_eighths']! as int,
+          source: ValueSource.values.byName(r['source']! as String),
+          rangeConfirmed: r['range_confirmed'] == 1,
+        ),
+    };
+  }
+
+  @override
+  Future<void> setStatus(String orderId, OrderStatus status) =>
+      _app.update(_app.db, 'orders', orderId, {'status': status.name});
+
+  @override
+  Future<void> changeDate(String orderId, CalendarDate date) =>
+      _app.db.transaction((tx) async {
+        final old = await tx.query(
+          'orders',
+          columns: ['delivery_date'],
+          where: 'id = ? AND shop_id = ?',
+          whereArgs: [orderId, _app.shopId],
+        );
+        final before = old.single['delivery_date']! as String;
+        if (before == date.toIso()) return;
+        await _app.update(tx, 'orders', orderId, {
+          'delivery_date': date.toIso(),
+        });
+        await _app.insert(tx, 'delivery_date_history', {
+          'order_id': orderId,
+          'old_date': before,
+          'new_date': date.toIso(),
+        });
+      });
+
+  @override
+  Future<void> addPayment(
+    String orderId,
+    int rupees,
+    PayMethod method,
+    CalendarDate paidOn,
+  ) => _app.insert(_app.db, 'payments', {
+    'order_id': orderId,
+    'kind': 'balance',
+    'amount_rupees': rupees,
+    'method': method.name,
+    'paid_on': paidOn.toIso(),
+  });
+
+  @override
+  Future<void> deletePayment(String paymentId) => _app.db.delete(
+    'payments',
+    where: 'id = ? AND shop_id = ?',
+    whereArgs: [paymentId, _app.shopId],
+  );
+
+  @override
+  Future<void> setMeasurement(
+    String orderId,
+    MeasureField field,
+    MeasuredValue? value,
+  ) => _app.db.transaction((tx) async {
+    final old = await tx.query(
+      'order_measurements',
+      columns: ['id'],
+      where: 'order_id = ? AND field_id = ?',
+      whereArgs: [orderId, field.id],
+    );
+    final id = old.isEmpty ? null : old.single['id']! as String;
+    if (value == null) {
+      if (id != null) {
+        await tx.delete('order_measurements', where: 'id = ?', whereArgs: [id]);
+      }
+      return;
+    }
+    final row = {
+      'value_eighths': value.eighths,
+      'source': value.source.name,
+      'range_confirmed': value.rangeConfirmed ? 1 : 0,
+    };
+    if (id == null) {
+      await _app.insert(tx, 'order_measurements', {
+        'order_id': orderId,
+        'field_id': field.id,
+        ...row,
+      });
+    } else {
+      await _app.update(tx, 'order_measurements', id, row);
+    }
+  });
+
+  @override
+  Future<void> setStyle(String orderId, GarmentStyle style) =>
+      _app.update(_app.db, 'orders', orderId, {
+        'neck_front': style.neckFront,
+        'neck_back': style.neckBack,
+        'sleeve': style.sleeve,
+      });
+
+  @override
+  Future<void> setDesign(String orderId, Design design) => _app.update(
+    _app.db,
+    'orders',
+    orderId,
+    {'design_id': design.id, 'design_note': design.name},
+  );
 
   @override
   Future<int> openOn(CalendarDate day, {String? except}) async =>
@@ -416,7 +725,10 @@ class SqliteOrderRepository implements OrderRepository {
       });
 
   static const _summarySql = '''
-SELECT o.*, c.name AS customer_name, c.mobile AS customer_mobile
+SELECT o.*, c.name AS customer_name, c.mobile AS customer_mobile,
+  (SELECT COALESCE(SUM(amount_rupees), 0) FROM payments
+    WHERE order_id = o.id) AS paid_total,
+  (SELECT file_name FROM designs WHERE id = o.design_id) AS design_file
 FROM orders o JOIN customers c ON c.id = o.customer_id
 WHERE o.shop_id = ?''';
 
@@ -430,14 +742,23 @@ WHERE o.shop_id = ?''';
     garment: garments.firstWhere((g) => g.id == r['garment_type_id']),
     deliveryDate: CalendarDate.parse(r['delivery_date']! as String),
     status: OrderStatus.values.byName(r['status']! as String),
+    priceRupees: r['price_rupees'] as int?,
+    paidTotal: r['paid_total']! as int,
   );
 
   @override
-  Future<List<OrderSummary>> recent({int limit = 50}) async {
-    final rows = await _app.db.rawQuery(
-      '$_summarySql ORDER BY o.created_at DESC LIMIT ?',
-      [_app.shopId, limit],
-    );
+  Future<List<OrderSummary>> recent({int limit = 50}) =>
+      _list('ORDER BY o.created_at DESC LIMIT ?', [limit]);
+
+  Future<List<OrderSummary>> _list(
+    String rest, [
+    List<Object?> args = const [],
+  ]) async {
+    final rows = await _app.db.rawQuery('$_summarySql $rest', [
+      _app.shopId,
+      ...args,
+    ]);
+    if (rows.isEmpty) return const [];
     final garments = await _loadGarments(_app, activeOnly: false);
     return [for (final r in rows) _summary(r, garments)];
   }
@@ -461,7 +782,8 @@ WHERE o.shop_id = ?''';
     final measurements = await children('order_measurements', 'created_at');
     final transcripts = await children('order_transcripts', 'heard_at');
     final photos = await children('order_photos', 'created_at');
-    final payments = await children('payments', 'created_at');
+    final payments = await children('payments', 'created_at, rowid');
+    final dates = await children('delivery_date_history', 'created_at, rowid');
     return OrderDetails(
       summary: summary,
       values: {
@@ -490,9 +812,31 @@ WHERE o.shop_id = ?''';
             fileName: p['file_name']! as String,
           ),
       ],
-      paidRupees: [for (final p in payments) p['amount_rupees']! as int],
-      priceRupees: row['price_rupees'] as int?,
+      payments: [
+        for (final p in payments)
+          Payment(
+            id: p['id']! as String,
+            rupees: p['amount_rupees']! as int,
+            paidOn: CalendarDate.parse(p['paid_on']! as String),
+            isAdvance: p['kind'] == 'advance',
+            method: PayMethod.values.asNameMap()[p['method']],
+          ),
+      ],
+      dateChanges: [
+        for (final d in dates)
+          if (d['old_date'] case final String old)
+            DateChange(
+              CalendarDate.parse(old),
+              CalendarDate.parse(d['new_date']! as String),
+            ),
+      ],
       designNote: row['design_note'] as String?,
+      designFile: row['design_file'] as String?,
+      style: GarmentStyle(
+        neckFront: row['neck_front'] as String?,
+        neckBack: row['neck_back'] as String?,
+        sleeve: row['sleeve'] as String?,
+      ),
     );
   }
 }

@@ -4,19 +4,26 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../config/app_config.dart';
+import '../../core/calendar_date.dart';
 import '../../data/models.dart';
 import '../../flow/order_draft.dart';
 import '../../l10n/texts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
+import '../widgets/contact_buttons.dart';
 import '../widgets/fabric.dart';
-import '../widgets/garment_glyph.dart';
+import '../widgets/order_card.dart';
 import '../widgets/page_frame.dart';
+import '../widgets/talk_frame.dart';
+import '../widgets/words.dart';
+import 'customers_screen.dart';
+import 'date_change_screen.dart';
+import 'delivered_screen.dart';
+import 'morning_screen.dart';
 import 'order_flow_screen.dart';
 import 'order_view_screen.dart';
 import 'settings_screen.dart';
 import 'voice_check_screen.dart';
-import '../widgets/words.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -28,6 +35,12 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   List<OrderSummary>? _orders;
   OrderDraft? _draft;
+
+  /// The last status tapped here and what it was before, for Undo.
+  ({OrderSummary before, OrderStatus now})? _changed;
+
+  /// Another page is open, so the morning page must not appear on top.
+  var _away = true;
 
   @override
   void initState() {
@@ -45,6 +58,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await app.markVoiceIntroSeen();
       if (mounted) await _open(const VoiceCheckScreen());
     }
+    _away = false;
+    await _maybeMorning();
+  }
+
+  Future<void> _maybeMorning() async {
+    if (_away || !mounted) return;
+    _away = true;
+    final due = await AppScope.read(context).morningIsDue();
+    if (!mounted) return;
+    _away = false;
+    if (due) await _open(const MorningScreen());
   }
 
   @override
@@ -55,15 +79,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Something may have been installed or allowed in the phone's settings.
-    if (state == AppLifecycleState.resumed) {
-      unawaited(AppScope.read(context).checkVoice());
-    }
+    if (state != AppLifecycleState.resumed) return;
+    // Something may have been installed or allowed in the phone's settings,
+    // the reminder may have been tapped, or it may be a new day.
+    final app = AppScope.read(context);
+    unawaited(app.checkVoice());
+    unawaited(app.planReminders());
+    unawaited(_reload());
+    unawaited(_maybeMorning());
   }
 
   Future<void> _reload() async {
     final app = AppScope.read(context);
-    final orders = await app.orders.recent();
+    final orders = await app.orders.open();
     final draft = await app.unfinishedOrder();
     if (mounted) {
       setState(() {
@@ -74,8 +102,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _open(Widget screen) async {
+    _away = true;
+    _changed = null;
     await Navigator.of(context)
         .push<void>(MaterialPageRoute(builder: (_) => screen));
+    _away = false;
     if (mounted) await _reload();
   }
 
@@ -92,14 +123,49 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (mounted) await _reload();
   }
 
+  Future<void> _setStatus(
+    OrderSummary o,
+    OrderStatus status, {
+    bool undo = false,
+  }) async {
+    await AppScope.read(context).orders.setStatus(o.id, status);
+    _changed = undo ? null : (before: o, now: status);
+    if (mounted) await _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final lang = context.lang;
+    final today = app.today;
     final orders = _orders;
     final draft = _draft;
     final voiceMissing = app.listen != null && !app.voiceReady;
+    final late = <OrderSummary>[];
+    final due = <OrderSummary>[];
+    final later = <CalendarDate, List<OrderSummary>>{};
+    for (final o in orders ?? const <OrderSummary>[]) {
+      if (o.deliveryDate.isBefore(today)) {
+        late.add(o);
+      } else if (o.deliveryDate == today) {
+        due.add(o);
+      } else {
+        later.putIfAbsent(o.deliveryDate, () => []).add(o);
+      }
+    }
+    Widget card(OrderSummary o, {bool showDate = false}) => Padding(
+      key: ValueKey(o.id),
+      padding: const EdgeInsets.only(bottom: 14),
+      child: OrderCard(
+        order: o,
+        today: today,
+        showDate: showDate,
+        onTap: () => _open(OrderViewScreen(orderId: o.id)),
+        onStatus: (s) => _setStatus(o, s),
+      ),
+    );
     return Scaffold(
+      bottomNavigationBar: _undoBar(),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
@@ -122,10 +188,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ],
             ),
-            const SizedBox(height: 22),
+            const SizedBox(height: 14),
             Center(
               child: MicButton(
-                size: 200,
+                size: 180,
                 label: context.t(T.newOrder),
                 onPressed: () => _open(const OrderFlowScreen()),
               ),
@@ -138,11 +204,36 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 style: AppText.display.copyWith(fontSize: 34),
               ),
             ),
+            const SizedBox(height: 14),
+            ChoicePair(
+              first: ({required narrow}) => TailorButton(
+                narrow: narrow,
+                icon: Icons.edit_calendar_rounded,
+                label: context.t(T.changeDate),
+                onPressed: () => _open(const DateChangeScreen()),
+              ),
+              second: ({required narrow}) => TailorButton(
+                narrow: narrow,
+                icon: Icons.people_alt_rounded,
+                label: context.t(T.customers),
+                onPressed: () => _open(const CustomersScreen()),
+              ),
+            ),
             if (voiceMissing) ...[
               const SizedBox(height: 18),
               NoticeCard(
                 context.t(T.voiceNeedsHelp),
                 onTap: () => _open(const VoiceCheckScreen()),
+              ),
+            ],
+            if (app.reminderOn &&
+                app.reminderAllowed == false &&
+                orders != null &&
+                orders.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              NoticeCard(
+                context.t(T.reminderBlocked),
+                onTap: app.askReminderPermission,
               ),
             ],
             if (draft != null) ...[
@@ -178,44 +269,148 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
             ],
-            const SizedBox(height: 26),
-            Heading(context.t(T.savedOrders)),
-            const SizedBox(height: 10),
-            if (orders != null && orders.isEmpty)
-              Words(context.t(T.noOrders), style: AppText.label),
-            for (final o in orders ?? const <OrderSummary>[])
-              Padding(
-                padding: const EdgeInsets.only(bottom: 14),
-                child: FabricCard(
-                  onTap: () => _open(OrderViewScreen(orderId: o.id)),
-                  child: Row(
-                    children: [
-                      GarmentGlyph(code: o.garment.code, size: 60),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Words(
-                              o.customer.name,
-                              style: AppText.label.copyWith(fontSize: 26),
-                            ),
-                            Words(o.garment.name(lang), style: AppText.body),
-                            Words(
-                              '${context.t(T.delivery)}: '
-                              '${o.deliveryDate.full(lang)}',
-                              style: AppText.body,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
+            if (orders != null) ...[
+              if (late.isNotEmpty) ...[
+                _Section(
+                  '${context.t(T.overdue)}: ${late.length}',
+                  icon: Icons.warning_amber_rounded,
+                  color: AppColors.overdue,
+                ),
+                for (final o in late) card(o, showDate: true),
+              ],
+              _Section(
+                due.isEmpty
+                    ? context.t(T.dueToday)
+                    : '${context.t(T.dueToday)}: ${due.length}',
+                icon: Icons.today_rounded,
+              ),
+              if (due.isEmpty)
+                Words(context.t(T.noneToday), style: AppText.label),
+              for (final o in due) card(o),
+              if (later.isNotEmpty)
+                _Section(context.t(T.upcoming), icon: Icons.upcoming_rounded),
+              for (final MapEntry(key: day, value: list) in later.entries) ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8, top: 4),
+                  child: Words(
+                    '${day.weekdayName(lang)}, ${day.dayMonth(lang)}'
+                    '${day.year == today.year ? '' : ' ${day.year}'}'
+                    '${list.length == 1 ? '' : ' – ${list.length} '
+                              '${context.t(T.orders)}'}',
+                    style: AppText.label,
                   ),
                 ),
-              ),
+                if (list.length > app.dayLimit) ...[
+                  NoticeCard(context.t(T.tooMany)),
+                  const SizedBox(height: 14),
+                ],
+                for (final o in list) card(o),
+              ],
+            ],
+            const SizedBox(height: 14),
+            TailorButton(
+              icon: Icons.handshake_rounded,
+              label: context.t(T.deliveredList),
+              look: ButtonLook.plain,
+              onPressed: () => _open(const DeliveredScreen()),
+            ),
           ],
         ),
       ),
     );
   }
+
+  /// After a tap on a status: what was done, Undo, and telling the customer
+  /// when it is ready.
+  Widget? _undoBar() {
+    final change = _changed;
+    if (change == null) return null;
+    final o = change.before;
+    final (icon, color) = statusLook(change.now);
+    return DecoratedBox(
+      key: ValueKey((o.id, change.now)),
+      decoration: const BoxDecoration(
+        color: Color(0xFFF5E7CC),
+        border: Border(top: BorderSide(color: Color(0x334B0A1F), width: 2)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * .5,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(18, 10, 18, 12),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Semantics(
+                  liveRegion: true,
+                  child: Row(
+                    children: [
+                      Icon(icon, color: color, size: 32),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Words(
+                          '${o.customer.name} – '
+                          '${context.t(T.status(change.now))}',
+                          style: AppText.label.copyWith(color: color),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                HeaderButton(
+                  icon: Icons.undo_rounded,
+                  label: context.t(T.undo),
+                  onPressed: () => _setStatus(o, o.status, undo: true),
+                ),
+                if (change.now == OrderStatus.ready)
+                  ContactButtons(
+                    customer: o.customer,
+                    message: context.t(
+                      T.readyMessage(
+                        o.customer.name,
+                        o.garment.names,
+                        o.balance,
+                        AppScope.of(context).shopName,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Section extends StatelessWidget {
+  const _Section(
+    this.text, {
+    required this.icon,
+    this.color = AppColors.maroon,
+  });
+  final String text;
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 22, bottom: 8),
+    child: Row(
+      children: [
+        Icon(icon, size: 32, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Semantics(
+            header: true,
+            child: Words(text, style: AppText.display.copyWith(color: color)),
+          ),
+        ),
+      ],
+    ),
+  );
 }

@@ -32,12 +32,16 @@ class MeasureField {
     required this.names,
     required this.minEighths,
     required this.maxEighths,
+    this.active = true,
   });
   final String id;
   final String code;
   final Msg names;
   final int minEighths;
   final int maxEighths;
+
+  /// False when it was switched off in Settings. Old orders still show it.
+  final bool active;
 
   String name(Lang lang) => names.of(lang);
   bool inRange(int eighths) => eighths >= minEighths && eighths <= maxEighths;
@@ -67,6 +71,7 @@ class Customer {
     this.mobile,
     this.lastOrderDate,
     this.lastGarment,
+    this.orderCount = 0,
   });
   final String id;
   final String name;
@@ -76,6 +81,7 @@ class Customer {
   /// who share a name.
   final CalendarDate? lastOrderDate;
   final Garment? lastGarment;
+  final int orderCount;
 }
 
 enum ValueSource { voice, touch }
@@ -118,7 +124,65 @@ class OrderPhoto {
   final String fileName;
 }
 
-enum OrderStatus { pending, stitching, ready, delivered }
+enum OrderStatus {
+  pending,
+  stitching,
+  ready,
+  delivered;
+
+  /// What usually comes after this, or null at the end.
+  OrderStatus? get next =>
+      this == delivered ? null : OrderStatus.values[index + 1];
+}
+
+enum PayMethod { cash, upi }
+
+class Payment {
+  const Payment({
+    required this.id,
+    required this.rupees,
+    required this.paidOn,
+    required this.isAdvance,
+    this.method,
+  });
+  final String id;
+  final int rupees;
+  final CalendarDate paidOn;
+  final bool isAdvance;
+
+  /// Null when nobody said how it was paid.
+  final PayMethod? method;
+}
+
+class DateChange {
+  const DateChange(this.from, this.to);
+  final CalendarDate from;
+  final CalendarDate to;
+}
+
+/// One entry of the design catalogue.
+class Design {
+  const Design({
+    required this.id,
+    required this.name,
+    required this.garment,
+    this.priceRupees,
+    this.fileName,
+  });
+  final String id;
+  final String name;
+  final Garment garment;
+  final int? priceRupees;
+  final String? fileName;
+}
+
+/// Shapes chosen for the garment drawing, by code; null means "the usual".
+class GarmentStyle {
+  const GarmentStyle({this.neckFront, this.neckBack, this.sleeve});
+  final String? neckFront;
+  final String? neckBack;
+  final String? sleeve;
+}
 
 /// What is needed to save an order.
 class OrderInput {
@@ -133,6 +197,7 @@ class OrderInput {
     this.advance,
     this.advancePaidOn,
     this.designNote,
+    this.designId,
   });
 
   /// An existing customer chosen by touch or voice; null means "new name".
@@ -150,6 +215,7 @@ class OrderInput {
   final int? advance;
   final CalendarDate? advancePaidOn;
   final String? designNote;
+  final String? designId;
 }
 
 class OrderSummary {
@@ -159,12 +225,22 @@ class OrderSummary {
     required this.garment,
     required this.deliveryDate,
     required this.status,
+    this.priceRupees,
+    this.paidTotal = 0,
   });
   final String id;
   final Customer customer;
   final Garment garment;
   final CalendarDate deliveryDate;
   final OrderStatus status;
+  final int? priceRupees;
+  final int paidTotal;
+
+  /// Null while the price is not known.
+  int? get balance => switch (priceRupees) {
+    final price? => Rupees.balance(price: price, paid: [paidTotal]),
+    null => null,
+  };
 }
 
 class OrderDetails {
@@ -173,22 +249,24 @@ class OrderDetails {
     required this.values,
     required this.transcripts,
     required this.photos,
-    required this.paidRupees,
-    this.priceRupees,
+    required this.payments,
+    required this.dateChanges,
     this.designNote,
+    this.designFile,
+    this.style = const GarmentStyle(),
   });
   final OrderSummary summary;
   final Map<String, MeasuredValue> values;
   final List<Transcript> transcripts;
   final List<OrderPhoto> photos;
-  final List<int> paidRupees;
-  final int? priceRupees;
+  final List<Payment> payments;
+  final List<DateChange> dateChanges;
   final String? designNote;
 
-  int? get balance {
-    final price = priceRupees;
-    return price == null
-        ? null
-        : Rupees.balance(price: price, paid: paidRupees);
-  }
+  /// Picture of the catalogue design, if one was chosen.
+  final String? designFile;
+  final GarmentStyle style;
+
+  int? get priceRupees => summary.priceRupees;
+  int? get balance => summary.balance;
 }

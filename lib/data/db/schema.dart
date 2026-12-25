@@ -1,7 +1,7 @@
 /// Every table: UUID text id, shop_id, created_at, updated_at (UTC ISO-8601).
 /// Dates are 'YYYY-MM-DD'. Measurements are whole eighths of an inch and money
 /// is whole rupees; CHECK constraints stop anything else being stored.
-const int schemaVersion = 1;
+const int schemaVersion = 2;
 
 const _common = '''
   id TEXT PRIMARY KEY NOT NULL,
@@ -120,4 +120,43 @@ CREATE TABLE settings ($_common,
   value TEXT NOT NULL,
   UNIQUE (shop_id, key)
 )''',
+];
+
+/// Version 2: design catalogue, and the shapes chosen for the garment drawing.
+/// Phones that already have version 1 get exactly these steps and keep
+/// everything they have.
+const List<String> schemaV2 = [
+  '''
+CREATE TABLE designs ($_common,
+  garment_type_id TEXT NOT NULL REFERENCES garment_types (id),
+  name TEXT NOT NULL,
+  price_rupees INTEGER
+    CHECK (price_rupees IS NULL OR
+      (typeof(price_rupees) = 'integer' AND price_rupees >= 0)),
+  file_name TEXT
+)''',
+  'ALTER TABLE orders ADD COLUMN design_id TEXT '
+      'REFERENCES designs (id) ON DELETE SET NULL',
+  'ALTER TABLE orders ADD COLUMN neck_front TEXT',
+  'ALTER TABLE orders ADD COLUMN neck_back TEXT',
+  'ALTER TABLE orders ADD COLUMN sleeve TEXT',
+  'CREATE INDEX idx_orders_status ON orders (shop_id, status, delivery_date)',
+];
+
+/// Every table that holds shop data, parents before children. A backup copies
+/// exactly these.
+const List<String> allTables = [
+  'shops',
+  'customers',
+  'garment_types',
+  'measurement_fields',
+  'dictionary_words',
+  'designs',
+  'orders',
+  'order_measurements',
+  'order_transcripts',
+  'order_photos',
+  'payments',
+  'delivery_date_history',
+  'settings',
 ];

@@ -10,9 +10,15 @@ import '../../services/voice.dart';
 import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fabric.dart';
+import '../widgets/contact_buttons.dart';
 import '../widgets/measure_label.dart';
+import '../widgets/order_card.dart';
 import '../widgets/page_frame.dart';
 import '../widgets/words.dart';
+import 'date_change_screen.dart';
+import 'number_entry_screen.dart';
+import 'payment_screen.dart';
+import 'tape_picker_screen.dart';
 
 /// Everything stored for one order, including the words that were heard.
 class OrderViewScreen extends StatefulWidget {
@@ -37,6 +43,52 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
   Future<void> _load() async {
     final d = await AppScope.read(context).orders.details(widget.orderId);
     if (mounted) setState(() => _details = d);
+  }
+
+  Future<R?> _open<R>(Widget screen) async {
+    unawaited(_voice.stop());
+    final result = await Navigator.of(context)
+        .push<R>(MaterialPageRoute(builder: (_) => screen));
+    if (mounted) await _load();
+    return result;
+  }
+
+  Future<void> _setStatus(OrderStatus status) async {
+    await AppScope.read(context).orders.setStatus(widget.orderId, status);
+    if (mounted) await _load();
+  }
+
+  Future<void> _measure(MeasureField field, MeasuredValue? old) async {
+    final result = await _open<TapeResult>(
+      TapePickerScreen(field: field, initial: old?.eighths),
+    );
+    if (result == null || !mounted) return;
+    MeasuredValue? value;
+    if (result case TapeValue(:final eighths)) {
+      final unusual = eighths < field.minEighths || eighths > field.maxEighths;
+      if (unusual &&
+          !await askToConfirm(
+            context,
+            question:
+                '${field.name(context.lang)} '
+                '${context.spoken.measurement(eighths)}. '
+                '${context.t(T.unusualKeep)}',
+            action: context.t(T.yesRight),
+            icon: Icons.check_rounded,
+            cancel: context.t(T.back),
+          )) {
+        return;
+      }
+      value = MeasuredValue(
+        eighths: eighths,
+        source: ValueSource.touch,
+        rangeConfirmed: unusual,
+      );
+    }
+    if (!mounted) return;
+    await AppScope.read(context).orders
+        .setMeasurement(widget.orderId, field, value);
+    if (mounted) await _load();
   }
 
   @override
@@ -67,57 +119,98 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
   Widget build(BuildContext context) {
     final d = _details;
     if (d == null) return const PageFrame(body: []);
+    final app = AppScope.of(context);
     final lang = context.lang;
     final o = d.summary;
-    Widget row(IconData icon, String label, String value) =>
-        InfoLabel(icon: icon, label: label, value: value);
+    final next = o.status.next;
+    final ready = o.status == OrderStatus.ready;
     return PageFrame(
+      headerAction: HeaderButton(
+        icon: Icons.volume_up_rounded,
+        label: context.t(T.readAloud),
+        onPressed: () => _read(d),
+      ),
       body: [
-        Heading(o.customer.name),
-        row(
-          Icons.checkroom_rounded,
-          context.t(T.garmentLabel),
-          o.garment.name(lang),
+        Heading('${o.customer.name} – ${o.garment.name(lang)}'),
+        InfoLabel(
+          icon: Icons.event_rounded,
+          label: context.t(T.delivery),
+          value: o.deliveryDate.full(lang),
+          onTap: () => _open<void>(DateChangeScreen(order: o)),
         ),
-        row(
-          Icons.event_rounded,
-          context.t(T.delivery),
-          o.deliveryDate.full(lang),
+        if (d.dateChanges.isNotEmpty)
+          Words(
+            '${context.t(T.dateHistory)}: '
+            '${[d.dateChanges.first.from, for (final c in d.dateChanges) c.to].map((x) => x.dayMonth(lang)).join(' → ')}',
+            style: AppText.body,
+          ),
+        Words(context.t(T.statusLabel), style: AppText.label),
+        for (final s in OrderStatus.values)
+          Semantics(
+            selected: s == o.status,
+            child: TailorButton(
+              icon: s == o.status
+                  ? Icons.check_circle_rounded
+                  : statusLook(s).$1,
+              label: context.t(T.status(s)),
+              look: s == o.status
+                  ? (ready ? ButtonLook.ready : ButtonLook.secondary)
+                  : ButtonLook.plain,
+              onPressed: () => s == o.status ? null : _setStatus(s),
+            ),
+          ),
+        InfoLabel(
+          icon: Icons.currency_rupee_rounded,
+          label: context.t(T.money),
+          value: switch (d.balance) {
+            null => context.t(T.setPrice),
+            0 => context.t(T.allPaid),
+            final b => '${context.t(T.balanceLabel)}: ${Rupees.format(b)}',
+          },
+          onTap: () => _open<void>(PaymentScreen(orderId: o.id)),
         ),
         if (o.customer.mobile case final m?)
-          row(
-            Icons.phone_rounded,
-            context.t(T.mobileLabel),
-            '${m.substring(0, 5)} ${m.substring(5)}',
+          InfoLabel(
+            icon: Icons.phone_rounded,
+            label: context.t(T.mobileLabel),
+            value: spacedMobile(m),
           ),
+        ContactButtons(
+          customer: o.customer,
+          onMobile: (_) => _load(),
+          beforeOpening: () => unawaited(_voice.stop()),
+          message: context.t(
+            ready
+                ? T.readyMessage(
+                    o.customer.name,
+                    o.garment.names,
+                    d.balance,
+                    app.shopName,
+                  )
+                : T.dateMessage(
+                    o.customer.name,
+                    o.garment.names,
+                    o.deliveryDate,
+                    app.shopName,
+                    changed: false,
+                  ),
+          ),
+        ),
         if (d.designNote case final note?)
-          row(Icons.brush_rounded, context.t(T.designLabel), note),
-        if (d.priceRupees case final price?)
-          row(
-            Icons.sell_rounded,
-            context.t(T.priceLabel),
-            Rupees.format(price),
-          ),
-        for (final paid in d.paidRupees)
-          row(
-            Icons.payments_rounded,
-            context.t(T.advanceLabel),
-            Rupees.format(paid),
-          ),
-        if (d.balance case final balance?)
-          row(
-            Icons.account_balance_wallet_rounded,
-            context.t(T.balanceLabel),
-            Rupees.format(balance),
+          InfoLabel(
+            icon: Icons.brush_rounded,
+            label: context.t(T.designLabel),
+            value: note,
           ),
         Heading(context.t(T.measuresLabel)),
         for (final f in o.garment.fields)
-          MeasureLabel(
-            field: f,
-            value: d.values[f.code],
-            skipped: true,
-            onTap: null,
-          ),
+          if (f.active || d.values[f.code] != null)
+            MeasureLabel(
+              field: f,
+              value: d.values[f.code],
+              skipped: true,
+              onTap: () => _measure(f, d.values[f.code]),
+            ),
         if (d.photos.isNotEmpty) ...[
           Heading(context.t(T.photos)),
           for (final p in d.photos)
@@ -146,12 +239,13 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
         ],
       ],
       bottom: [
-        TailorButton(
-          icon: Icons.volume_up_rounded,
-          label: context.t(T.readAloud),
-          look: ButtonLook.primary,
-          onPressed: () => _read(d),
-        ),
+        if (next != null)
+          TailorButton(
+            icon: statusLook(next).$1,
+            label: context.t(T.moveTo(next)),
+            look: ButtonLook.primary,
+            onPressed: () => _setStatus(next),
+          ),
       ],
     );
   }

@@ -7,6 +7,7 @@ import 'package:mana_tailor/data/db/app_database.dart';
 import 'package:mana_tailor/data/repositories/sqlite_repositories.dart';
 import 'package:mana_tailor/data/repositories/repositories.dart';
 import 'package:mana_tailor/l10n/lang.dart';
+import 'package:mana_tailor/services/phone.dart';
 import 'package:mana_tailor/services/photo_store.dart';
 import 'package:mana_tailor/services/voice.dart';
 
@@ -114,8 +115,72 @@ class FakePhotos implements PhotoSource {
   Future<String?> recoverLost() async => lost;
 }
 
+class FakePhone implements PhoneLinks {
+  var hasWhatsApp = true;
+
+  /// "whatsApp 9848022338 text"
+  final opened = <String>[];
+  @override
+  Future<bool> call(String mobile) async {
+    opened.add('call $mobile');
+    return true;
+  }
+
+  @override
+  Future<bool> whatsApp(String mobile, String text) async {
+    if (hasWhatsApp) opened.add('whatsApp $mobile $text');
+    return hasWhatsApp;
+  }
+
+  @override
+  Future<bool> sms(String mobile, String text) async {
+    opened.add('sms $mobile $text');
+    return true;
+  }
+}
+
+class FakeReminders implements Reminders {
+  var isAllowed = true;
+  bool? afterRequest;
+  var tapped = false;
+  bool? on;
+  int? minute;
+  Map<String, DayNote> notes = const {};
+  @override
+  Future<void> plan({
+    required bool on,
+    required int minuteOfDay,
+    required Map<String, DayNote> notes,
+  }) async {
+    this.on = on;
+    minute = minuteOfDay;
+    this.notes = notes;
+  }
+
+  @override
+  Future<bool> allowed() async => isAllowed;
+  @override
+  Future<bool> request() async => isAllowed = afterRequest ?? isAllowed;
+  @override
+  Future<bool> openedByTap() async {
+    final t = tapped;
+    tapped = false;
+    return t;
+  }
+}
+
 class Harness {
-  Harness._(this.db, this.app, this.input, this.output, this.photos);
+  Harness._(
+    this.db,
+    this.app,
+    this.input,
+    this.output,
+    this.photos,
+    this.phone,
+    this.reminders,
+  );
+  final FakePhone phone;
+  final FakeReminders reminders;
   final AppDatabase db;
   final AppState app;
   final FakeInput input;
@@ -136,6 +201,8 @@ class Harness {
     final input = FakeInput()..readiness = listen;
     final output = FakeOutput()..readiness = speak;
     final photos = FakePhotos();
+    final phone = FakePhone();
+    final reminders = FakeReminders();
     final app = AppState(
       catalog: SqliteCatalogRepository(db),
       dictionary: SqliteDictionaryRepository(db),
@@ -146,12 +213,18 @@ class Harness {
       speechOutput: output,
       photoSource: photos,
       photoStore: PhotoStore(photoFolder ?? Directory('unused')),
+      designs: SqliteDesignRepository(db),
+      phone: phone,
+      reminders: reminders,
       now: () => today,
     );
+    db.onWrite = (table) {
+      if (table == 'orders' || table == 'customers') app.ordersChanged();
+    };
     if (introSeen) await app.markVoiceIntroSeen();
     await app.settings.write(SettingKeys.language, lang.name);
     await app.load();
     await app.checkVoice();
-    return Harness._(db, app, input, output, photos);
+    return Harness._(db, app, input, output, photos, phone, reminders);
   }
 }

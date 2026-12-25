@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mana_tailor/core/calendar_date.dart';
 import 'package:mana_tailor/data/db/app_database.dart';
+import 'package:mana_tailor/data/db/schema.dart';
 import 'package:mana_tailor/data/models.dart';
 import 'package:mana_tailor/data/repositories/repositories.dart';
 import 'package:mana_tailor/data/repositories/sqlite_repositories.dart';
@@ -51,7 +52,11 @@ void main() {
     final tables = await app.db.rawQuery(
       "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name != 'android_metadata'",
     );
-    expect(tables.length, 12);
+    expect(
+      tables.map((t) => t['name']).toSet(),
+      allTables.toSet(),
+      reason: 'every table must be in the backup list',
+    );
     for (final t in tables) {
       final cols = (await app.db.rawQuery('PRAGMA table_info(${t['name']})'))
           .map((c) => c['name']);

@@ -1,13 +1,21 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../config/app_config.dart';
+import '../core/calendar_date.dart';
+import '../core/voice/phrase_dictionary.dart';
 import '../core/voice/spoken.dart';
 import '../data/models.dart';
 import '../data/repositories/repositories.dart';
+import '../flow/date_change_controller.dart';
+import '../flow/morning_controller.dart';
 import '../flow/order_draft.dart';
+import '../flow/reminder_notes.dart';
 import '../flow/order_flow_controller.dart';
 import '../l10n/lang.dart';
 import '../l10n/msg.dart';
+import '../services/phone.dart';
 import '../services/photo_store.dart';
 import '../services/voice.dart';
 
@@ -24,6 +32,9 @@ class AppState extends ChangeNotifier {
     required this.speechOutput,
     required this.photoSource,
     required this.photoStore,
+    required this.designs,
+    required this.phone,
+    required this.reminders,
     this.now = DateTime.now,
   });
 
@@ -36,6 +47,9 @@ class AppState extends ChangeNotifier {
   final SpeechOutput speechOutput;
   final PhotoSource photoSource;
   final PhotoStore photoStore;
+  final DesignRepository designs;
+  final PhoneLinks phone;
+  final Reminders reminders;
   final DateTime Function() now;
 
   /// Language of the screen and of the voice.
@@ -44,6 +58,15 @@ class AppState extends ChangeNotifier {
   int dayLimit = AppConfig.defaultDayLimit;
   Spoken get spoken => Spoken(lang, fractionStyle);
   bool voiceIntroSeen = false;
+  bool reminderOn = true;
+
+  /// Minutes after midnight.
+  int reminderMinute = AppConfig.defaultReminderMinute;
+
+  /// Null until the phone has answered.
+  bool? reminderAllowed;
+  String shopName = '';
+  CalendarDate get today => CalendarDate.fromDateTime(now());
   ListenReadiness? listen;
   SpeakReadiness? speak;
 
@@ -59,8 +82,118 @@ class AppState extends ChangeNotifier {
         int.tryParse(await settings.read(SettingKeys.dayLimit) ?? '') ??
         AppConfig.defaultDayLimit;
     voiceIntroSeen = await settings.read(SettingKeys.voiceIntroSeen) == '1';
+    reminderOn = await settings.read(SettingKeys.reminderOn) != '0';
+    reminderMinute =
+        int.tryParse(await settings.read(SettingKeys.reminderTime) ?? '') ??
+        AppConfig.defaultReminderMinute;
+    shopName = await catalog.shopName();
     await _recoverPhoto();
+    unawaited(planReminders());
   }
+
+  // -------------------------------------------------------------- reminder
+
+  var _planning = false;
+
+  /// Called whenever an order or a customer changed: the phone is told again
+  /// what each coming morning's reminder says.
+  void ordersChanged() {
+    if (_planning) return;
+    _planning = true;
+    // After the running save has finished.
+    unawaited(
+      Future(() {
+        _planning = false;
+        return planReminders();
+      }),
+    );
+  }
+
+  Future<void> planReminders() async {
+    try {
+      await reminders.plan(
+        on: reminderOn,
+        minuteOfDay: reminderMinute,
+        notes: reminderNotes(await orders.open(), today, lang),
+      );
+      final allowed = await reminders.allowed();
+      if (allowed != reminderAllowed) {
+        reminderAllowed = allowed;
+        notifyListeners();
+      }
+    } on Object catch (e, stack) {
+      // An order must never fail because of its reminder.
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: stack));
+    }
+  }
+
+  Future<void> askReminderPermission() async {
+    reminderAllowed = await reminders.request();
+    notifyListeners();
+    await planReminders();
+  }
+
+  Future<void> setReminder({bool? on, int? minute}) async {
+    reminderOn = on ?? reminderOn;
+    reminderMinute = minute ?? reminderMinute;
+    notifyListeners();
+    await settings.write(SettingKeys.reminderOn, reminderOn ? '1' : '0');
+    await settings.write(SettingKeys.reminderTime, '$reminderMinute');
+    await planReminders();
+  }
+
+  /// True when the morning page should open by itself: the reminder was
+  /// tapped, or this is the first time today and something is due.
+  Future<bool> morningIsDue() async {
+    final tapped = await reminders.openedByTap();
+    final day = today.toIso();
+    final first = await settings.read(SettingKeys.lastMorning) != day;
+    if (first) await settings.write(SettingKeys.lastMorning, day);
+    if (!tapped && !first) return false;
+    final open = await orders.open();
+    return open.any((o) => MorningController.concerns(o, today));
+  }
+
+  Future<void> setShopName(String name) async {
+    if (name.trim().isEmpty) return;
+    shopName = name.trim();
+    notifyListeners();
+    await catalog.setShopName(shopName);
+  }
+
+  Future<DateChangeController> newDateChange({VoidCallback? onSaved}) async =>
+      DateChangeController(
+        orders: orders,
+        garments: PhraseDictionary({
+          for (final w in await dictionary.words())
+            if (w.kind == WordKind.garment) w.spoken: w.target,
+        }),
+        now: now,
+        input: speechInput,
+        output: speechOutput,
+        listenReadiness: listen ?? ListenReadiness.notInstalled,
+        lang: lang,
+        fractionStyle: fractionStyle,
+        dayLimit: dayLimit,
+        onSaved: onSaved,
+      );
+
+  MorningController newMorning({
+    required Future<void> Function(OrderSummary, String) onMove,
+    required Future<void> Function(OrderSummary) onWhatsApp,
+    VoidCallback? onSaved,
+  }) => MorningController(
+    orders: orders,
+    today: today,
+    onMove: onMove,
+    onWhatsApp: onWhatsApp,
+    onSaved: onSaved,
+    input: speechInput,
+    output: speechOutput,
+    listenReadiness: listen ?? ListenReadiness.notInstalled,
+    lang: lang,
+    fractionStyle: fractionStyle,
+  );
 
   /// Asks the phone whether listening and speaking work in the chosen
   /// language. Never
@@ -102,6 +235,7 @@ class AppState extends ChangeNotifier {
     lang = value;
     notifyListeners();
     await settings.write(SettingKeys.language, value.name);
+    unawaited(planReminders());
     await checkVoice();
   }
 

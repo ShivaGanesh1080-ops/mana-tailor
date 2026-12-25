@@ -1,0 +1,9 @@
+<!-- A sewing button, in one colour as Android wants for reminders. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="#FFFFFFFF" android:fillType="evenOdd"
+        android:pathData="M12,2a10,10 0,1 0,0.001 0zM12,4.2a7.8,7.8 0,1 1,-0.001 0z"/>
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M7.6,9a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0zM13.6,9a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0zM7.6,15a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0zM13.6,15a1.4,1.4 0,1 0,2.8 0a1.4,1.4 0,1 0,-2.8 0z"/>
+</vector>
