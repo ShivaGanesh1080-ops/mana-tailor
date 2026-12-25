@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/page_frame.dart';
 import 'dictionary_screen.dart';
+import 'fields_screen.dart';
 import 'preference_screens.dart';
 import 'text_entry_screen.dart';
 import 'voice_check_screen.dart';
@@ -73,6 +74,12 @@ class SettingsScreen extends StatelessWidget {
             );
             if (name != null) await app.setShopName(name);
           },
+        ),
+        TailorButton(
+          icon: Icons.format_list_numbered_rounded,
+          label: context.t(T.editFields),
+          look: ButtonLook.plain,
+          onPressed: () => open(const FieldsScreen()),
         ),
         TailorButton(
           icon: Icons.record_voice_over_rounded,

@@ -10,15 +10,18 @@ import '../../services/voice.dart';
 import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fabric.dart';
+import '../widgets/garment_figure.dart';
 import '../widgets/contact_buttons.dart';
 import '../widgets/measure_label.dart';
 import '../widgets/order_card.dart';
 import '../widgets/page_frame.dart';
 import '../widgets/words.dart';
 import 'date_change_screen.dart';
+import 'designs_screen.dart';
+import 'garment_screen.dart';
+import 'measure_editing.dart';
 import 'number_entry_screen.dart';
 import 'payment_screen.dart';
-import 'tape_picker_screen.dart';
 
 /// Everything stored for one order, including the words that were heard.
 class OrderViewScreen extends StatefulWidget {
@@ -59,35 +62,8 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
   }
 
   Future<void> _measure(MeasureField field, MeasuredValue? old) async {
-    final result = await _open<TapeResult>(
-      TapePickerScreen(field: field, initial: old?.eighths),
-    );
-    if (result == null || !mounted) return;
-    MeasuredValue? value;
-    if (result case TapeValue(:final eighths)) {
-      final unusual = eighths < field.minEighths || eighths > field.maxEighths;
-      if (unusual &&
-          !await askToConfirm(
-            context,
-            question:
-                '${field.name(context.lang)} '
-                '${context.spoken.measurement(eighths)}. '
-                '${context.t(T.unusualKeep)}',
-            action: context.t(T.yesRight),
-            icon: Icons.check_rounded,
-            cancel: context.t(T.back),
-          )) {
-        return;
-      }
-      value = MeasuredValue(
-        eighths: eighths,
-        source: ValueSource.touch,
-        rangeConfirmed: unusual,
-      );
-    }
-    if (!mounted) return;
-    await AppScope.read(context).orders
-        .setMeasurement(widget.orderId, field, value);
+    unawaited(_voice.stop());
+    await editMeasure(context, widget.orderId, field, old);
     if (mounted) await _load();
   }
 
@@ -202,7 +178,15 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
             label: context.t(T.designLabel),
             value: note,
           ),
+        if (d.designFile case final file?)
+          DesignPicture(fileName: file, garment: o.garment, height: 220),
         Heading(context.t(T.measuresLabel)),
+        if (hasFigure(o.garment))
+          TailorButton(
+            icon: Icons.checkroom_rounded,
+            label: context.t(T.drawing),
+            onPressed: () => _open<void>(GarmentScreen(orderId: o.id)),
+          ),
         for (final f in o.garment.fields)
           if (f.active || d.values[f.code] != null)
             MeasureLabel(

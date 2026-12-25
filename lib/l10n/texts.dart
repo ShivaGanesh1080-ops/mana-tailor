@@ -1164,6 +1164,179 @@ abstract final class T {
     'இந்த அளவு வழக்கத்தை விட வேறு. சரிதானா?',
   );
 
+  static const designs = Msg('డిజైన్లు', 'Designs', 'डिज़ाइन', 'டிசைன்கள்');
+  static const pickDesign = Msg(
+    'ఏ డిజైన్?',
+    'Which design?',
+    'कौन सा डिज़ाइन?',
+    'எந்த டிசைன்?',
+  );
+  static const fromDesigns = Msg(
+    'మన డిజైన్లలో ఎంచుకోండి',
+    'Choose from our designs',
+    'अपने डिज़ाइन में से चुनें',
+    'நம் டிசைன்களில் தேர்வு',
+  );
+  static const noDesigns = Msg(
+    'ఇంకా డిజైన్లు చేర్చలేదు',
+    'No designs added yet',
+    'अभी कोई डिज़ाइन नहीं',
+    'இன்னும் டிசைன் சேர்க்கவில்லை',
+  );
+  static const addDesign = Msg(
+    'కొత్త డిజైన్ చేర్చండి',
+    'Add a design',
+    'नया डिज़ाइन जोड़ें',
+    'புதிய டிசைன் சேர்க்க',
+  );
+  static const designName = Msg(
+    'డిజైన్ పేరు',
+    'Design name',
+    'डिज़ाइन का नाम',
+    'டிசைன் பெயர்',
+  );
+  static const designNameNeeded = Msg(
+    'డిజైన్ పేరు రాయండి',
+    'Write a name for the design',
+    'डिज़ाइन का नाम लिखें',
+    'டிசைன் பெயர் எழுதுங்கள்',
+  );
+  static const deleteDesign = Msg(
+    'ఈ డిజైన్ తీసేయాలా? ఆర్డర్లు అలాగే ఉంటాయి.',
+    'Remove this design? Orders stay as they are.',
+    'यह डिज़ाइन हटाएँ? ऑर्डर वैसे ही रहेंगे।',
+    'இந்த டிசைனை நீக்கவா? ஆர்டர்கள் அப்படியே இருக்கும்.',
+  );
+  static const drawing = Msg(
+    'బొమ్మలో కొలతలు చూడండి',
+    'See the sizes on a drawing',
+    'चित्र पर नाप देखें',
+    'படத்தில் அளவுகள் பார்க்க',
+  );
+  static const onlyPicture = Msg(
+    'ఇది చూడటానికి మాత్రమే. కటింగ్ ప్యాటర్న్ కాదు.',
+    'Visual reference only, not a cutting pattern.',
+    'यह सिर्फ देखने के लिए है, कटिंग पैटर्न नहीं।',
+    'இது பார்க்க மட்டுமே. கட்டிங் பேட்டர்ன் அல்ல.',
+  );
+  static const viewFront = Msg('ముందు', 'Front', 'आगे', 'முன்');
+  static const viewBack = Msg('వెనుక', 'Back', 'पीछे', 'பின்');
+  static const viewPant = Msg('ప్యాంటు', 'Pant', 'पैंट', 'பேண்ட்');
+  static const tapNumber = Msg(
+    'మార్చాలంటే ఆ కొలత మీద నొక్కండి',
+    'Tap a number to change it',
+    'बदलने के लिए नाप पर दबाएँ',
+    'மாற்ற அந்த அளவை அழுத்துங்கள்',
+  );
+  static const neckShape = Msg(
+    'మెడ ఆకారం',
+    'Neck shape',
+    'गले का आकार',
+    'கழுத்து வடிவம்',
+  );
+  static const sleeveShape = Msg('చేతుల రకం', 'Sleeves', 'बाजू', 'கை வகை');
+  static const neckRound = Msg('గుండ్రం', 'Round', 'गोल', 'வட்டம்');
+  static const neckSquare = Msg('చతురస్రం', 'Square', 'चौकोर', 'சதுரம்');
+  static const neckV = Msg('V మెడ', 'V neck', 'वी गला', 'V கழுத்து');
+  static const neckDeep = Msg('లోతైన U', 'Deep U', 'गहरा यू', 'ஆழமான U');
+  static const neckBoat = Msg('బోట్ నెక్', 'Boat neck', 'बोट नेक', 'போட் நெக்');
+  static const neckHeart = Msg(
+    'హార్ట్ షేప్',
+    'Sweetheart',
+    'स्वीटहार्ट',
+    'ஹார்ட் வடிவம்',
+  );
+  static const neckKeyhole = Msg(
+    'డ్రాప్ (కీహోల్)',
+    'Keyhole',
+    'कीहोल',
+    'கீஹோல்',
+  );
+  static const sleeveNone = Msg(
+    'చేతులు లేవు',
+    'Sleeveless',
+    'बिना बाजू',
+    'கை இல்லை',
+  );
+  static const sleeveShort = Msg(
+    'పొట్టి చేతులు',
+    'Short',
+    'छोटी बाजू',
+    'குட்டை கை',
+  );
+  static const sleeveElbow = Msg(
+    'మోచేతి వరకు',
+    'Elbow length',
+    'कोहनी तक',
+    'முழங்கை வரை',
+  );
+  static const sleeveFull = Msg(
+    'పూర్తి చేతులు',
+    'Full length',
+    'पूरी बाजू',
+    'முழு கை',
+  );
+  static const editFields = Msg(
+    'కొలతల పేర్లు మార్చండి',
+    'Edit the measurements',
+    'नाप की सूची बदलें',
+    'அளவுகளின் பட்டியல்',
+  );
+  static const newField = Msg(
+    'కొత్త కొలత చేర్చండి',
+    'Add a measurement',
+    'नया नाप जोड़ें',
+    'புதிய அளவு சேர்க்க',
+  );
+  static const newFieldHelp = Msg(
+    'ఈ పేరు చెప్తే ఆ కొలత అర్థమవుతుంది',
+    'Saying this name will mean this measurement',
+    'यह नाम बोलने पर यही नाप समझा जाएगा',
+    'இந்தப் பெயரைச் சொன்னால் இந்த அளவு புரியும்',
+  );
+  static const fieldOff = Msg(
+    'ఇప్పుడు వాడటం లేదు',
+    'Not used now',
+    'अभी इस्तेमाल में नहीं',
+    'இப்போது பயன்படுத்தவில்லை',
+  );
+  static const turnOff = Msg(
+    'ఇది అడగవద్దు',
+    'Do not ask for this',
+    'यह न पूछें',
+    'இதைக் கேட்க வேண்டாம்',
+  );
+  static const turnOn = Msg(
+    'మళ్ళీ అడగండి',
+    'Ask for this again',
+    'फिर से पूछें',
+    'மீண்டும் கேட்க',
+  );
+  static const moveUp = Msg(
+    'పైకి జరపండి',
+    'Move up',
+    'ऊपर करें',
+    'மேலே நகர்த்து',
+  );
+  static const rangeHelp = Msg(
+    'ఇంతకంటే తక్కువ లేదా ఎక్కువ చెప్తే, సరైనదేనా అని అడుగుతాను',
+    'Outside this range I ask whether it is right',
+    'इससे कम या ज़्यादा हो तो पूछूँगा कि सही है?',
+    'இதற்கு வெளியே இருந்தால் சரியா என்று கேட்பேன்',
+  );
+  static const smallest = Msg(
+    'అతి తక్కువ (ఇంచులు)',
+    'Smallest (inches)',
+    'सबसे कम (इंच)',
+    'மிகக் குறைவு (இன்ச்)',
+  );
+  static const largest = Msg(
+    'అతి ఎక్కువ (ఇంచులు)',
+    'Largest (inches)',
+    'सबसे ज़्यादा (इंच)',
+    'மிக அதிகம் (இன்ச்)',
+  );
+
   static Msg status(OrderStatus s) => switch (s) {
     OrderStatus.pending => stPending,
     OrderStatus.stitching => stStitching,

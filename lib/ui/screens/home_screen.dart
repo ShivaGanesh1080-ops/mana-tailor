@@ -19,6 +19,7 @@ import '../widgets/words.dart';
 import 'customers_screen.dart';
 import 'date_change_screen.dart';
 import 'delivered_screen.dart';
+import 'designs_screen.dart';
 import 'morning_screen.dart';
 import 'order_flow_screen.dart';
 import 'order_view_screen.dart';
@@ -307,6 +308,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 for (final o in list) card(o),
               ],
             ],
+            const SizedBox(height: 14),
+            TailorButton(
+              icon: Icons.photo_library_rounded,
+              label: context.t(T.designs),
+              look: ButtonLook.plain,
+              onPressed: () => _open(const DesignsScreen()),
+            ),
             const SizedBox(height: 14),
             TailorButton(
               icon: Icons.handshake_rounded,

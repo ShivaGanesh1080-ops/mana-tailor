@@ -21,6 +21,7 @@ import '../widgets/measure_label.dart';
 import '../widgets/page_frame.dart';
 import '../widgets/talk_frame.dart';
 import 'date_list_screen.dart';
+import 'designs_screen.dart';
 import 'number_entry_screen.dart';
 import 'tape_picker_screen.dart';
 import '../widgets/words.dart';
@@ -123,6 +124,16 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
       MaterialPageRoute(builder: (_) => DateListScreen(today: flow.today)),
     );
     if (date != null && mounted) await flow.pickDate(date);
+  }
+
+  Future<void> _pickDesign(OrderFlowController flow) async {
+    flow.quiet();
+    final design = await Navigator.of(context).push<Design>(
+      MaterialPageRoute(
+        builder: (_) => DesignsScreen(pick: flow.draft.garment),
+      ),
+    );
+    if (design != null && mounted) await flow.chooseDesign(design);
   }
 
   Future<void> _photo(PhotoKind kind, {required bool camera}) async {
@@ -757,7 +768,14 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
       flow,
       largeMic: true,
       headerAction: _skipAction(flow),
-      body: [_field(context.t(T.typeDesign), flow, lines: 2)],
+      body: [
+        _field(context.t(T.typeDesign), flow, lines: 2),
+        TailorButton(
+          icon: Icons.photo_library_rounded,
+          label: context.t(T.fromDesigns),
+          onPressed: flow.saving ? null : () => _pickDesign(flow),
+        ),
+      ],
       actions: [
         TailorButton(
           icon: Icons.check_rounded,
