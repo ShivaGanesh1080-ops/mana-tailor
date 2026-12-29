@@ -45,7 +45,7 @@ android {
     }
 
     // Real phones only; one plugin would otherwise add a lone x86 library.
-    packaging { jniLibs { excludes += "lib/x86_64/**" } }
+    packaging { jniLibs { excludes += setOf("lib/x86_64/**", "lib/x86/**", "**/libsherpa-onnx-cxx-api.so") } }
 
     buildTypes {
         release {

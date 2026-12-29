@@ -152,6 +152,9 @@ abstract final class SettingKeys {
   static const voiceIntroSeen = 'voice_intro_seen';
   static const fractionStyle = 'fraction_style';
   static const dayLimit = 'day_limit';
+
+  /// Languages heard with a voice file instead of the phone's recogniser.
+  static const voiceFiles = 'voice_files';
   static const reminderOn = 'reminder_on';
   static const reminderTime = 'reminder_time';
   static const lastMorning = 'last_morning';

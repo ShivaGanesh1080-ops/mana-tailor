@@ -14,9 +14,12 @@ import 'data/repositories/sqlite_repositories.dart';
 import 'l10n/texts.dart';
 import 'services/backup.dart';
 import 'services/files.dart';
+import 'services/offline_voice.dart';
 import 'services/phone.dart';
 import 'services/photo_store.dart';
+import 'services/recognizer.dart';
 import 'services/voice.dart';
+import 'services/voice_packs.dart';
 import 'ui/theme/app_theme.dart';
 import 'ui/widgets/buttons.dart';
 import 'ui/widgets/fabric.dart';
@@ -57,13 +60,23 @@ Future<AppState> _open() async {
   final private = await getApplicationSupportDirectory();
   final photos = PhotoStore(Directory(p.join(documents.path, 'photos')));
   final voice = AndroidVoice();
+  final packs = VoicePacks(Directory(p.join(private.path, 'voices')));
+  await packs.load();
   final state = AppState(
     catalog: SqliteCatalogRepository(db),
     dictionary: SqliteDictionaryRepository(db),
     customers: SqliteCustomerRepository(db),
     orders: SqliteOrderRepository(db),
     settings: SqliteSettingsRepository(db),
-    speechInput: voice,
+    speechInput: ChosenVoice(
+      phone: voice,
+      offline: OfflineVoice(
+        packs: packs,
+        recorder: AndroidRecorder(),
+        recognizer: SherpaRecognizer(),
+      ),
+      microphone: microphoneProblem,
+    ),
     speechOutput: voice.output,
     photoSource: DevicePhotoSource(),
     photoStore: photos,

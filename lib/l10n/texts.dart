@@ -548,6 +548,85 @@ abstract final class T {
     'आवाज़ की जाँच',
     'குரல் சோதனை',
   );
+  static const voiceChoice = Msg(
+    'ఎలా వినాలి?',
+    'How should I listen?',
+    'कैसे सुनूँ?',
+    'எப்படிக் கேட்க வேண்டும்?',
+  );
+  static const phoneVoice = Msg(
+    'ఫోన్ వాయిస్ (Google)',
+    'Phone voice (Google)',
+    'फ़ोन की आवाज़ (Google)',
+    'போன் குரல் (Google)',
+  );
+  static const ownVoice = Msg(
+    'యాప్ వాయిస్ (నెట్ వద్దు)',
+    'App voice (no internet)',
+    'ऐप की आवाज़ (बिना नेट)',
+    'ஆப் குரல் (நெட் வேண்டாம்)',
+  );
+  static const voiceChoiceHelp = Msg(
+    'రెండూ కింద పరీక్షించి, మీ మాట బాగా వినేది ఉంచండి.',
+    'Try both below and keep the one that hears you better.',
+    'नीचे दोनों आज़माएँ और जो आपको बेहतर सुने, वही रखें।',
+    'கீழே இரண்டையும் சோதித்து, நன்றாகக் கேட்பதை வைத்துக்கொள்ளுங்கள்.',
+  );
+  static const addVoiceHelp = Msg(
+    'తెలుగు వాయిస్ ఫైల్ కలిపితే, నెట్ లేకుండా ఈ యాప్ మీ మాట వింటుంది. మీ మాట ఫోన్ దాటి వెళ్ళదు.',
+    'With an English voice file this app hears you without internet. '
+        'Your voice never leaves the phone.',
+    'हिन्दी वॉइस फ़ाइल जोड़ने पर यह ऐप बिना नेट के आपकी बात सुनेगा। आपकी आवाज़ फ़ोन से बाहर नहीं जाती।',
+    'தமிழ் குரல் ஃபைல் சேர்த்தால், நெட் இல்லாமல் இந்த ஆப் நீங்கள் பேசுவதைக் கேட்கும். உங்கள் குரல் போனை விட்டு வெளியே போகாது.',
+  );
+  static const addVoice = Msg(
+    'వాయిస్ ఫైల్ కలపండి',
+    'Add a voice file',
+    'वॉइस फ़ाइल जोड़ें',
+    'குரல் ஃபைல் சேர்க்க',
+  );
+  static const addingVoice = Msg(
+    'వాయిస్ ఫైల్ కలుపుతున్నాను. కొంచెం సమయం పడుతుంది.',
+    'Adding the voice file. This takes a little while.',
+    'वॉइस फ़ाइल जोड़ रहा हूँ। थोड़ा समय लगेगा।',
+    'குரல் ஃபைலைச் சேர்க்கிறேன். கொஞ்சம் நேரம் ஆகும்.',
+  );
+  static const voiceAdded = Msg(
+    'వాయిస్ ఫైల్ కలిసింది',
+    'The voice file is added',
+    'वॉइस फ़ाइल जुड़ गई',
+    'குரல் ஃபைல் சேர்ந்தது',
+  );
+  static const removeVoice = Msg(
+    'వాయిస్ ఫైల్ తీసేయండి',
+    'Remove the voice file',
+    'वॉइस फ़ाइल हटाएँ',
+    'குரல் ஃபைலை நீக்க',
+  );
+  static const removeVoiceQuestion = Msg(
+    'వాయిస్ ఫైల్ తీసేయాలా? ఆర్డర్లు అలాగే ఉంటాయి.',
+    'Remove the voice file? Your orders stay.',
+    'वॉइस फ़ाइल हटाएँ? ऑर्डर वैसे ही रहेंगे।',
+    'குரல் ஃபைலை நீக்கவா? ஆர்டர்கள் அப்படியே இருக்கும்.',
+  );
+  static const voiceFileWrong = Msg(
+    'ఇది మన టైలర్ వాయిస్ ఫైల్ కాదు. ఏమీ మారలేదు.',
+    'This is not a Mana Tailor voice file. Nothing was changed.',
+    'यह मन टेलर की वॉइस फ़ाइल नहीं है। कुछ नहीं बदला।',
+    'இது மன டெய்லர் குரல் ஃபைல் அல்ல. எதுவும் மாறவில்லை.',
+  );
+  static const voiceFileNewer = Msg(
+    'ఈ వాయిస్ ఫైల్ కొత్త యాప్ కోసం. ముందు యాప్ ని అప్డేట్ చేయండి.',
+    'This voice file is for a newer app. Update the app first.',
+    'यह वॉइस फ़ाइल नए ऐप के लिए है। पहले ऐप अपडेट करें।',
+    'இந்த குரல் ஃபைல் புதிய ஆப்புக்கானது. முதலில் ஆப்பை புதுப்பியுங்கள்.',
+  );
+  static const voiceAddFailed = Msg(
+    'వాయిస్ ఫైల్ కలపలేకపోయాను. ఫోన్ లో ఖాళీ స్థలం ఉందో చూడండి.',
+    'The voice file could not be added. Check that the phone has free space.',
+    'वॉइस फ़ाइल नहीं जुड़ी। देखें कि फ़ोन में खाली जगह है।',
+    'குரல் ஃபைலைச் சேர்க்க முடியவில்லை. போனில் காலி இடம் உள்ளதா பாருங்கள்.',
+  );
   static const licences = Msg('లైసెన్సులు', 'Licences', 'लाइसेंस', 'உரிமங்கள்');
 
   // Dictionary

@@ -21,3 +21,10 @@ None of this could be tested on the computer the app was built on.
    before trusting it.
 10. **Refusals**: deny the microphone and notifications once; the app must go on
     by touch.
+11. **Styles**: say "లక్ష్మి గారి రౌండ్ నెక్ బ్లౌజ్". The style must be in the
+    order's name when it is read back. Try a style and a garment the app has
+    never heard.
+12. **Voice file**: Settings → వాయిస్ పరీక్ష → add the file, then try the same ten
+    sentences with the phone's voice and the app's voice, also in flight mode
+    and beside a running machine. Note how long the answer takes; an old phone
+    may be slow.

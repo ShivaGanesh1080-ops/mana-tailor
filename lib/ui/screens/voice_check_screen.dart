@@ -7,8 +7,10 @@ import '../../core/voice/measurement_parser.dart';
 import '../../core/voice/phrase_dictionary.dart';
 import '../../core/voice/tokenizer.dart';
 import '../../data/models.dart';
+import '../../l10n/msg.dart';
 import '../../l10n/texts.dart';
 import '../../services/voice.dart';
+import '../../services/voice_packs.dart';
 import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/fabric.dart';
@@ -34,6 +36,12 @@ class _VoiceCheckScreenState extends State<VoiceCheckScreen>
   Heard? _heard;
   MeasurementParse? _parse;
   Map<String, MeasureField> _fields = const {};
+
+  /// What is happening to the voice file, and how it ended.
+  Msg? _busy;
+  Msg? _fileProblem;
+  Msg? _fileDone;
+  var _removing = false;
 
   @override
   void initState() {
@@ -81,6 +89,52 @@ class _VoiceCheckScreenState extends State<VoiceCheckScreen>
     });
   }
 
+  Future<void> _addVoice() async {
+    _mic.cancel();
+    setState(() {
+      _busy = T.addingVoice;
+      _fileProblem = _fileDone = null;
+    });
+    Msg? problem;
+    Msg? done;
+    try {
+      final path = await _app.files.pick();
+      if (path != null) {
+        await _app.addVoiceFile(path);
+        done = T.voiceAdded;
+      }
+    } on PackException catch (e) {
+      problem = switch (e.problem) {
+        PackProblem.notAPack => T.voiceFileWrong,
+        PackProblem.damaged => T.fileDamaged,
+        PackProblem.tooNew => T.voiceFileNewer,
+        PackProblem.noRoom => T.voiceAddFailed,
+      };
+    } on Object catch (e, stack) {
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: stack));
+      problem = T.voiceAddFailed;
+    }
+    if (!mounted) return;
+    setState(() {
+      _busy = null;
+      _fileProblem = problem;
+      _fileDone = done;
+      _heard = null;
+    });
+  }
+
+  Future<void> _removeVoice() async {
+    _mic.cancel();
+    await _app.removeVoiceFile();
+    if (mounted) setState(() => _removing = false);
+  }
+
+  Future<void> _useFile(bool file) async {
+    _mic.cancel();
+    setState(() => _heard = null);
+    await _app.useVoiceFile(file);
+  }
+
   Future<void> _allow() async =>
       _app.setListen(await _app.speechInput.requestPermission(_app.lang));
 
@@ -90,27 +144,31 @@ class _VoiceCheckScreenState extends State<VoiceCheckScreen>
     final heard = _heard;
     return ListenableBuilder(
       listenable: _mic,
-      builder: (context, _) => PageFrame(
-        body: [
-          Heading(context.t(T.voiceCheck)),
-          if (app.listen case final l?) _listenCard(context, l),
-          if (app.speak case final s?) _speakCard(context, s),
-          if (app.listen != null && !app.voiceReady)
-            NoticeCard(context.t(T.touchStillWorks), kind: NoticeKind.info),
-          if (app.listen?.canTry ?? false) ...[
-            Words(context.t(T.testMic), style: AppText.label),
-            VoicePanel(
-              phase: _mic.phase,
-              level: _mic.level,
-              partial: _mic.partial,
-              available: _mic.available,
-              onMic: _test,
-              large: true,
-            ),
+      builder: (context, _) => PopScope(
+        canPop: _busy == null,
+        child: PageFrame(
+          body: [
+            Heading(context.t(T.voiceCheck)),
+            if (app.listen case final l?) _listenCard(context, l),
+            if (app.speak case final s?) _speakCard(context, s),
+            if (app.listen != null && !app.voiceReady)
+              NoticeCard(context.t(T.touchStillWorks), kind: NoticeKind.info),
+            ..._voiceFile(context, app),
+            if (_busy == null && (app.listen?.canTry ?? false)) ...[
+              Words(context.t(T.testMic), style: AppText.label),
+              VoicePanel(
+                phase: _mic.phase,
+                level: _mic.level,
+                partial: _mic.partial,
+                available: _mic.available,
+                onMic: _test,
+                large: true,
+              ),
+            ],
+            if (_mic.problem case final p?) NoticeCard(context.t(p)),
+            if (heard != null) _result(context, heard),
           ],
-          if (_mic.problem case final p?) NoticeCard(context.t(p)),
-          if (heard != null) _result(context, heard),
-        ],
+        ),
       ),
     );
   }
@@ -144,6 +202,70 @@ class _VoiceCheckScreenState extends State<VoiceCheckScreen>
       ],
     ),
   );
+
+  /// The phone's recogniser or the app's own, for this language.
+  List<Widget> _voiceFile(BuildContext context, AppState app) {
+    final pack = app.speechInput.offline.packs.installed[app.lang];
+    final own = app.speechInput.uses(app.lang);
+    Widget choice(Msg label, bool file) => Semantics(
+      selected: own == file,
+      child: TailorButton(
+        icon: own == file ? Icons.check_circle_rounded : Icons.circle_outlined,
+        label: context.t(label),
+        look: own == file ? ButtonLook.secondary : ButtonLook.plain,
+        onPressed: () => _useFile(file),
+      ),
+    );
+    if (_busy case final busy?) {
+      return [
+        Words(context.t(busy), style: AppText.label),
+        const Center(
+          child: SizedBox.square(
+            dimension: 64,
+            child: CircularProgressIndicator(color: AppColors.maroon),
+          ),
+        ),
+      ];
+    }
+    return [
+      if (_fileProblem case final p?) NoticeCard(context.t(p)),
+      if (_fileDone case final d?)
+        NoticeCard(context.t(d), kind: NoticeKind.info),
+      if (pack == null) ...[
+        Words(context.t(T.addVoiceHelp), style: AppText.body),
+        TailorButton(
+          icon: Icons.library_add_rounded,
+          label: context.t(T.addVoice),
+          look: ButtonLook.plain,
+          onPressed: _addVoice,
+        ),
+      ] else if (_removing) ...[
+        NoticeCard(context.t(T.removeVoiceQuestion)),
+        TailorButton(
+          icon: Icons.delete_outline_rounded,
+          label: context.t(T.removeVoice),
+          onPressed: _removeVoice,
+        ),
+        TailorButton(
+          icon: Icons.close_rounded,
+          label: context.t(T.restoreNo),
+          look: ButtonLook.primary,
+          onPressed: () => setState(() => _removing = false),
+        ),
+      ] else ...[
+        Words(context.t(T.voiceChoice), style: AppText.label),
+        choice(T.phoneVoice, false),
+        choice(T.ownVoice, true),
+        Words(context.t(T.voiceChoiceHelp), style: AppText.body),
+        TailorButton(
+          icon: Icons.delete_outline_rounded,
+          label: context.t(T.removeVoice),
+          look: ButtonLook.plain,
+          onPressed: () => setState(() => _removing = true),
+        ),
+      ],
+    ];
+  }
 
   Widget _listenCard(BuildContext context, ListenReadiness l) => _status(
     context,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:mana_tailor/app/app_state.dart';
 import 'package:mana_tailor/data/db/app_database.dart';
@@ -11,7 +12,10 @@ import 'package:mana_tailor/services/backup.dart';
 import 'package:mana_tailor/services/files.dart';
 import 'package:mana_tailor/services/phone.dart';
 import 'package:mana_tailor/services/photo_store.dart';
+import 'package:mana_tailor/services/offline_voice.dart';
+import 'package:mana_tailor/services/recognizer.dart';
 import 'package:mana_tailor/services/voice.dart';
+import 'package:mana_tailor/services/voice_packs.dart';
 
 import 'test_db.dart';
 
@@ -87,6 +91,52 @@ class FakeInput implements SpeechInput {
   Future<void> openMicSettings() async {}
   @override
   Future<void> openVoiceApp() async {}
+}
+
+class FakeRecorder implements Recorder {
+  StreamController<Float32List>? _sound;
+  var starts = 0;
+  bool get isOn => _sound != null;
+
+  void send(Float32List samples) => _sound?.add(samples);
+  void fail(ListenFailure why) => _sound?.addError(why);
+
+  @override
+  Stream<Float32List> start() {
+    starts++;
+    return (_sound = StreamController()).stream;
+  }
+
+  @override
+  Future<void> stop() async {
+    final sound = _sound;
+    _sound = null;
+    unawaited(sound?.close());
+  }
+}
+
+/// Understands whatever [answer] says about the sound it is given.
+class FakeRecognizer implements Recognizer {
+  String Function(Float32List sound) answer = (_) => '';
+  VoicePack? pack;
+  var fails = false;
+  final lengths = <int>[];
+
+  @override
+  Future<void> prepare(VoicePack pack) async {
+    if (fails) throw StateError('no model');
+    this.pack = pack;
+  }
+
+  @override
+  Future<String> read(Float32List samples) async {
+    if (pack == null) throw StateError('no model');
+    lengths.add(samples.length);
+    return answer(samples);
+  }
+
+  @override
+  Future<void> close() async => pack = null;
 }
 
 class FakeOutput implements SpeechOutput {
@@ -199,7 +249,11 @@ class Harness {
     this.phone,
     this.reminders,
     this.files,
+    this.recorder,
+    this.recognizer,
   );
+  final FakeRecorder recorder;
+  final FakeRecognizer recognizer;
   final FakeFiles files;
   final FakePhone phone;
   final FakeReminders reminders;
@@ -218,6 +272,7 @@ class Harness {
     bool introSeen = true,
     Lang lang = Lang.te,
     Directory? photoFolder,
+    Directory? voiceFolder,
   }) async {
     final db = await openTestDatabase();
     final input = FakeInput()..readiness = listen;
@@ -226,6 +281,10 @@ class Harness {
     final phone = FakePhone();
     final reminders = FakeReminders();
     final files = FakeFiles();
+    final recorder = FakeRecorder();
+    final recognizer = FakeRecognizer();
+    final packs = VoicePacks(voiceFolder ?? Directory('unused_voices'));
+    await packs.load();
     final store = PhotoStore(photoFolder ?? Directory('unused'));
     final app = AppState(
       catalog: SqliteCatalogRepository(db),
@@ -233,7 +292,15 @@ class Harness {
       customers: SqliteCustomerRepository(db),
       orders: SqliteOrderRepository(db),
       settings: SqliteSettingsRepository(db),
-      speechInput: input,
+      speechInput: ChosenVoice(
+        phone: input,
+        offline: OfflineVoice(
+          packs: packs,
+          recorder: recorder,
+          recognizer: recognizer,
+        ),
+        microphone: () async => null,
+      ),
       speechOutput: output,
       photoSource: photos,
       photoStore: store,
@@ -256,6 +323,17 @@ class Harness {
     await app.settings.write(SettingKeys.language, lang.name);
     await app.load();
     await app.checkVoice();
-    return Harness._(db, app, input, output, photos, phone, reminders, files);
+    return Harness._(
+      db,
+      app,
+      input,
+      output,
+      photos,
+      phone,
+      reminders,
+      files,
+      recorder,
+      recognizer,
+    );
   }
 }

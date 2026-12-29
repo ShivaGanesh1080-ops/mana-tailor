@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 
@@ -22,7 +23,9 @@ import '../services/backup.dart';
 import '../services/files.dart';
 import '../services/phone.dart';
 import '../services/photo_store.dart';
+import '../services/offline_voice.dart';
 import '../services/voice.dart';
+import '../services/voice_packs.dart';
 
 /// Everything the screens need. Built once at start-up; tests build it with
 /// their own voice and photo parts.
@@ -50,7 +53,7 @@ class AppState extends ChangeNotifier {
   final CustomerRepository customers;
   final OrderRepository orders;
   final SettingsRepository settings;
-  final SpeechInput speechInput;
+  final ChosenVoice speechInput;
   final SpeechOutput speechOutput;
   final PhotoSource photoSource;
   final PhotoStore photoStore;
@@ -104,6 +107,10 @@ class AppState extends ChangeNotifier {
     reminderMinute =
         int.tryParse(await settings.read(SettingKeys.reminderTime) ?? '') ??
         AppConfig.defaultReminderMinute;
+    final files = await settings.read(SettingKeys.voiceFiles) ?? '';
+    for (final l in Lang.values) {
+      speechInput.choose(l, file: files.split(',').contains(l.name));
+    }
     shopName = await catalog.shopName();
     lastBackup = await _readDay(SettingKeys.lastBackup);
     final since = await _readDay(SettingKeys.backupSince);
@@ -284,6 +291,33 @@ class AppState extends ChangeNotifier {
     listen = l;
     speak = s;
     notifyListeners();
+  }
+
+  /// Listens to the present language with its voice file, or with the phone.
+  Future<void> useVoiceFile(bool file, {Lang? of}) async {
+    speechInput.choose(of ?? lang, file: file);
+    await settings.write(
+      SettingKeys.voiceFiles,
+      speechInput.chosen.map((l) => l.name).join(','),
+    );
+    await checkVoice();
+  }
+
+  Future<VoicePack> addVoiceFile(String path) async {
+    final VoicePack pack;
+    try {
+      pack = await speechInput.offline.add(path);
+    } finally {
+      final copy = File(path); // large, and only a copy
+      if (copy.existsSync()) await copy.delete();
+    }
+    await useVoiceFile(true, of: pack.lang);
+    return pack;
+  }
+
+  Future<void> removeVoiceFile() async {
+    await speechInput.offline.remove(lang);
+    await useVoiceFile(false);
   }
 
   void setListen(ListenReadiness value) {

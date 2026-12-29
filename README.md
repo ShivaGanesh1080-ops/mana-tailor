@@ -10,6 +10,11 @@ home by delivery date, customers, one-tap status, date changes by voice,
 morning reminder, Call/WhatsApp/SMS, payments, design catalogue, garment
 drawing, editable measurements, backup and restore.
 
+Version 2.1 adds styles in the order's name ("Round neck blouse"), the last
+price of a style as a suggestion, new garments learned by voice, lessons in the
+tailor's own words, a new home page, and voice files for listening without
+internet.
+
 Tests cover the rules, the database, the conversation and every screen at
 several sizes, letter sizes and languages. They run on a computer with a
 pretend microphone and phone. What only a real phone can prove is listed in
@@ -26,7 +31,8 @@ pretend microphone and phone. What only a real phone can prove is listed in
 - Every record has a UUID, `shop_id`, `created_at` and `updated_at`. Screens use
   the interfaces in `lib/data/repositories/repositories.dart`.
 - The app has no internet permission. Listening is done by the phone's own
-  speech app, which may itself use the internet.
+  speech app, which may itself use the internet, or by a voice file inside the
+  app, which never does.
 - Android's automatic cloud backup is off. The app's own backup is one zip file
   (`lib/services/backup.dart`): every row, every photo and a SHA-256 of each.
   It is checked completely before a restore, and a restore is one database
@@ -40,6 +46,23 @@ pretend microphone and phone. What only a real phone can prove is listed in
 `lib/core` rules and parsers, `lib/data` database, `lib/flow` the order
 conversation, `lib/services` voice and photos, `lib/ui` screens, `lib/l10n`
 texts. `android/.../VoiceBridge.kt` talks to Android speech.
+
+## Voice files
+
+Settings → Voice check adds one file per language and switches between the
+phone's voice and the file. The engine is
+[sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx); any NeMo CTC model for it
+fits, for example AI4Bharat's IndicConformer (MIT). Make a file with:
+
+```bash
+python3 tool/make_voice_pack.py te model.int8.onnx tokens.txt "AI4Bharat IndicConformer, MIT" mana-tailor-voice-te.zip
+```
+
+`lib/services/offline_voice.dart` records and decides when an answer has ended,
+`recognizer.dart` runs the model on its own thread, and `voice_packs.dart`
+checks every file (SHA-256) before it replaces anything. The model writes down
+what it hears; the exact-match rules above still decide what it means.
+`tool/make_test_model.py` makes the toy model used by the tests.
 
 ## Commands
 
