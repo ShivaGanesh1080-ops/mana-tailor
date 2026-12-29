@@ -183,7 +183,7 @@ class DateChangeController extends Conversation {
     return ask(T.askNewDate, say: '${_name(order!)}. ${tr(T.askNewDate)}');
   }
 
-  String _name(OrderSummary o) => '${o.customer.name}, ${o.garment.name(lang)}';
+  String _name(OrderSummary o) => '${o.customer.name}, ${o.title.of(lang)}';
 
   @override
   Future<void> onHeard(Heard heard) async {

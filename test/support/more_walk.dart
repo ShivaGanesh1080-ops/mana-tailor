@@ -130,7 +130,7 @@ void moreWalk(Device device, [Lang lang = Lang.te]) {
     await tester.touch(find.byIcon(Icons.settings_rounded));
     await tester.touch(tester.button(T.editFields));
     await look('n08_fields');
-    await tester.touch(find.byType(FabricCard).first);
+    await tester.touchOnHome(find.byType(FabricCard));
     await look('n09_field');
     await tester.touch(find.byIcon(Icons.add_rounded).last);
     await tester.touch(tester.button(T.turnOff));

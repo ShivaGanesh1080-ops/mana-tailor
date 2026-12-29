@@ -1,7 +1,9 @@
 import 'dart:convert';
 
 import '../core/calendar_date.dart';
+import '../core/voice/styles.dart';
 import '../data/models.dart';
+import '../l10n/msg.dart';
 
 /// An order that is still being taken. It is written to the database after
 /// every answer, so a phone call or a flat battery loses nothing.
@@ -17,10 +19,22 @@ class OrderDraft {
   /// The two dates a weekday can mean, until one is chosen.
   List<CalendarDate> dateChoices = const [];
   String? mobile;
+
+  /// "రౌండ్ నెక్": said together with the garment. Empty means none.
+  String? styleName;
+
+  /// The price question was already put, so it is not repeated.
+  bool priceAsked = false;
   String? designNote;
   String? designId;
   int? price;
   int? advance;
+
+  /// Style and garment together, once the garment is known.
+  Msg? get title => switch (garment) {
+    final g? => StyleBook.title(styleName, g.names),
+    null => null,
+  };
 
   bool get isEmpty => name.isEmpty && garment == null && values.isEmpty;
 
@@ -43,6 +57,8 @@ class OrderDraft {
     'date': deliveryDate?.toIso(),
     'dates': [for (final d in dateChoices) d.toIso()],
     'mobile': mobile,
+    'style': styleName,
+    'priceAsked': priceAsked,
     'design': designNote,
     'designId': designId,
     'price': price,
@@ -95,6 +111,8 @@ class OrderDraft {
             CalendarDate.parse(d),
         ]
         ..mobile = json['mobile'] as String?
+        ..styleName = json['style'] as String?
+        ..priceAsked = json['priceAsked'] as bool? ?? false
         ..designNote = json['design'] as String?
         ..designId = json['designId'] as String?
         ..price = json['price'] as int?

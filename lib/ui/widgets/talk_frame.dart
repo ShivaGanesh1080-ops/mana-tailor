@@ -5,6 +5,7 @@ import '../../flow/conversation.dart';
 import '../../l10n/texts.dart';
 import 'buttons.dart';
 import 'page_frame.dart';
+import 'words.dart';
 import 'voice_panel.dart';
 
 /// The page of a spoken conversation: question, microphone, contents, and the
@@ -20,6 +21,7 @@ class TalkFrame extends StatelessWidget {
     this.headerAction,
     this.title,
     this.onBack,
+    this.top,
   });
   final Conversation talk;
   final List<Widget> body;
@@ -31,6 +33,9 @@ class TalkFrame extends StatelessWidget {
   /// Instead of the current question.
   final String? title;
   final VoidCallback? onBack;
+
+  /// Above the question.
+  final Widget? top;
 
   @override
   Widget build(BuildContext context) {
@@ -48,6 +53,7 @@ class TalkFrame extends StatelessWidget {
       onBack: onBack,
       headerAction: headerAction,
       body: [
+        ?top,
         Heading(title ?? context.t(talk.prompt)),
         if (notice != null) NoticeCard(context.t(notice)),
         if (mic && (largeMic || tight)) panel,
@@ -89,21 +95,34 @@ class ChoicePair extends StatelessWidget {
     ),
   );
 
+  static const _gap = 12.0;
+
   @override
-  Widget build(BuildContext context) => PageFrame.isTight(context)
-      ? Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            first(narrow: false),
-            const SizedBox(height: 14),
-            second(narrow: false),
-          ],
-        )
-      : Row(
-          children: [
-            Expanded(child: first(narrow: true)),
-            const SizedBox(width: 12),
-            Expanded(child: second(narrow: true)),
-          ],
-        );
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final (a, b) = (first(narrow: true), second(narrow: true));
+      final room = (box.maxWidth - _gap) / 2 - TailorButton.narrowExtra;
+      final beside =
+          !PageFrame.isTight(context) &&
+          [a, b].every(
+            (w) => w is! TailorButton || Words.fits(context, w.label, room),
+          );
+      return beside
+          ? Row(
+              children: [
+                Expanded(child: a),
+                const SizedBox(width: _gap),
+                Expanded(child: b),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                first(narrow: false),
+                const SizedBox(height: 14),
+                second(narrow: false),
+              ],
+            );
+    },
+  );
 }

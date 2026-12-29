@@ -103,7 +103,7 @@ class _DateChangeScreenState extends State<DateChangeScreen>
     ];
     Widget orderLabel() => InfoLabel(
       icon: Icons.checkroom_rounded,
-      label: order!.garment.name(lang),
+      label: context.t(order!.title),
       value: order.customer.name,
     );
     final (body, actions, mic) = switch (talk.step) {
@@ -197,7 +197,7 @@ class _DateChangeScreenState extends State<DateChangeScreen>
             message: context.t(
               T.dateMessage(
                 order.customer.name,
-                order.garment.names,
+                order.title,
                 talk.dates.single,
                 AppScope.of(context).shopName,
                 changed: true,

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive_io.dart';
+import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mana_tailor/core/calendar_date.dart';
 import 'package:mana_tailor/data/db/schema.dart';
@@ -223,6 +224,34 @@ void main() {
         backupProblem(BackupProblem.newer),
       );
     });
+  });
+
+  test('a backup made by version 2.0 comes back', () async {
+    final good = await old.app.backup.create();
+    final data = jsonDecode(
+      utf8.decode(
+        ZipDecoder()
+            .decodeBytes(good.readAsBytesSync())
+            .findFile('data.json')!
+            .readBytes()!,
+      ),
+    ) as Map<String, Object?>;
+    // Version 2.0 had no style of an order.
+    for (final row in data['orders']! as List) {
+      (row as Map).remove('style_name');
+    }
+    final bytes = utf8.encode(jsonEncode(data));
+    final manifest = manifestOf(good)
+      ..['schema'] = 2
+      ..['data'] = sha256.convert(bytes).toString();
+    final checked = await fresh.app.backup.check(
+      changed(good, {
+        'data.json': bytes,
+        'manifest.json': utf8.encode(jsonEncode(manifest)),
+      }),
+    );
+    await fresh.app.backup.restore(checked);
+    expect(await dump(fresh), await dump(old));
   });
 
   test('a restore that fails half way leaves everything as it was', () async {

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
 import '../../core/calendar_date.dart';
+import '../../core/rupees.dart';
 import '../../data/models.dart';
 import '../../l10n/texts.dart';
 import '../theme/app_theme.dart';
@@ -86,7 +87,14 @@ class OrderCard extends StatelessWidget {
                         o.customer.name,
                         style: AppText.label.copyWith(fontSize: 26),
                       ),
-                    Words(o.garment.name(lang), style: AppText.body),
+                    // Room for strokes below the line, as in లక్ష్మి.
+                    if (showName) const SizedBox(height: 10),
+                    Words(
+                      context.t(o.title),
+                      style: showName
+                          ? AppText.label.copyWith(color: AppColors.maroon)
+                          : AppText.label.copyWith(fontSize: 26),
+                    ),
                     if (showDate)
                       Words(
                         o.deliveryDate.year == today.year
@@ -96,6 +104,13 @@ class OrderCard extends StatelessWidget {
                         style: AppText.body,
                       ),
                     _Fact(icon, color, context.t(T.status(o.status))),
+                    if (o.status == OrderStatus.ready)
+                      if (o.balance case final b? when b > 0)
+                        _Fact(
+                          Icons.currency_rupee_rounded,
+                          AppColors.ink,
+                          '${context.t(T.balanceLabel)}: ${Rupees.format(b)}',
+                        ),
                     if (late)
                       _Fact(
                         Icons.warning_amber_rounded,

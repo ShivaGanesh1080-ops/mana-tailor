@@ -116,7 +116,7 @@ class _MorningScreenState extends State<MorningScreen>
           talk: _talk,
           body: [
             Words(
-              '${o.customer.name} – ${o.garment.name(context.lang)}',
+              '${o.customer.name} – ${context.t(o.title)}',
               style: AppText.display,
             ),
             ContactButtons(
@@ -126,7 +126,7 @@ class _MorningScreenState extends State<MorningScreen>
               message: context.t(
                 T.readyMessage(
                   o.customer.name,
-                  o.garment.names,
+                  o.title,
                   o.balance,
                   app.shopName,
                 ),
@@ -155,7 +155,7 @@ class _MorningScreenState extends State<MorningScreen>
                 Heading(context.t(label)),
                 for (final o in list)
                   Words(
-                    '${o.customer.name} – ${o.garment.name(context.lang)}',
+                    '${o.customer.name} – ${context.t(o.title)}',
                     style: AppText.label,
                   ),
               ],

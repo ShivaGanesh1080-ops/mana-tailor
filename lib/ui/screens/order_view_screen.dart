@@ -82,7 +82,7 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
       lang,
       [
         o.customer.name,
-        o.garment.name(lang),
+        o.title.of(lang),
         for (final f in o.garment.fields)
           if (d.values[f.code] case final v?)
             '${f.name(lang)}, ${spoken.measurement(v.eighths)}',
@@ -107,7 +107,7 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
         onPressed: () => _read(d),
       ),
       body: [
-        Heading('${o.customer.name} – ${o.garment.name(lang)}'),
+        Heading('${o.customer.name} – ${o.title.of(lang)}'),
         InfoLabel(
           icon: Icons.event_rounded,
           label: context.t(T.delivery),
@@ -159,13 +159,13 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
             ready
                 ? T.readyMessage(
                     o.customer.name,
-                    o.garment.names,
+                    o.title,
                     d.balance,
                     app.shopName,
                   )
                 : T.dateMessage(
                     o.customer.name,
-                    o.garment.names,
+                    o.title,
                     o.deliveryDate,
                     app.shopName,
                     changed: false,

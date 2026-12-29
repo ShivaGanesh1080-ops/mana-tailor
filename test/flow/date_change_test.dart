@@ -265,6 +265,8 @@ void main() {
     expect(flow.step.name, 'reuse');
     expect(h.output.spoken.last, contains('ఇరవై ఎనిమిది, అరపావు'));
     await say('అవే, నడుము 30');
+    expect(flow.step.name, 'price');
+    await say('తర్వాత');
     expect(flow.step.name, 'review');
     expect(flow.draft.values['waist']!.eighths, 240);
     expect(flow.draft.values['chest']!.eighths, 292);

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 
@@ -8,9 +9,11 @@ import '../core/rupees.dart';
 import '../core/voice/answer_parser.dart';
 import '../core/voice/date_parser.dart';
 import '../core/voice/measurement_parser.dart';
+import '../core/voice/number_parser.dart';
 import '../core/voice/order_sentence.dart';
 import '../core/voice/phrase_dictionary.dart';
 import '../core/voice/spoken.dart';
+import '../core/voice/styles.dart';
 import '../core/voice/tokenizer.dart';
 import '../data/models.dart';
 import '../data/repositories/repositories.dart';
@@ -25,10 +28,13 @@ enum OrderStep {
   name,
   customerMatch,
   garment,
+  newGarment,
+  newSizes,
   reuse,
   measure,
   review,
   correct,
+  style,
   delivery,
   saved,
   mobile,
@@ -56,8 +62,10 @@ class OrderFlowController extends Conversation {
     required this.customers,
     required this.dictionary,
     required this.settings,
-    required this.garments,
+    required this.catalog,
+    required List<Garment> garments,
     required List<DictionaryWord> words,
+    this.styleUses = const [],
     required super.input,
     required super.output,
     required super.listenReadiness,
@@ -68,7 +76,8 @@ class OrderFlowController extends Conversation {
     this.dayLimit = AppConfig.defaultDayLimit,
     this.onSaved,
     OrderDraft? resume,
-  }) : draft = resume ?? OrderDraft() {
+  }) : garments = [...garments],
+       draft = resume ?? OrderDraft() {
     _setWords(words);
   }
 
@@ -76,7 +85,11 @@ class OrderFlowController extends Conversation {
   final CustomerRepository customers;
   final DictionaryRepository dictionary;
   final SettingsRepository settings;
+  final CatalogRepository catalog;
   final List<Garment> garments;
+
+  /// Styles and prices of earlier orders, the newest first.
+  final List<StyleUse> styleUses;
   final DateTime Function() now;
 
   /// More open orders than this on one day brings a warning.
@@ -116,6 +129,8 @@ class OrderFlowController extends Conversation {
 
   late PhraseDictionary _fields;
   late PhraseDictionary _garmentWords;
+  late PhraseDictionary _numbers;
+  late StyleBook styles;
   late List<DictionaryWord> _words;
   var _savedTranscripts = 0;
 
@@ -141,12 +156,32 @@ class OrderFlowController extends Conversation {
     });
     _fields = of(WordKind.field);
     _garmentWords = of(WordKind.garment);
+    _numbers = of(WordKind.number);
+    styles = StyleBook(
+      learned: {
+        for (final w in words)
+          if (w.kind == WordKind.style) w.spoken: w.target,
+      },
+      used: {for (final u in styleUses) ?u.style},
+    );
   }
 
   // ------------------------------------------------------------ conversation
 
   /// Starts, or carries on from the first unanswered question.
   Future<void> start() async {
+    if (_nameShortened) {
+      // Without the garment's word it may be a name that is already known.
+      _nameShortened = false;
+      final mine = ++turn;
+      final found = await customers.withName(draft.name);
+      if (mine != turn) return;
+      matches = found;
+      if (found.isNotEmpty) {
+        _enter(OrderStep.customerMatch);
+        return ask(T.oldOrNew);
+      }
+    }
     if (draft.name.isEmpty) return _goName();
     if (draft.garment == null) return _goGarment();
     if (draft.values.isEmpty && _waitingMeasures == null) {
@@ -239,31 +274,37 @@ class OrderFlowController extends Conversation {
     final reviewing = step == OrderStep.review || step == OrderStep.correct;
     if (step.index > OrderStep.delivery.index ||
         step == OrderStep.customerMatch ||
+        step == OrderStep.newGarment ||
+        step == OrderStep.newSizes ||
+        step == OrderStep.style ||
         step == OrderStep.delivery && dateOptions.isNotEmpty) {
       return null;
     }
-    final s = OrderSentence.parse(
+    final s = _sentence(
       reviewing ? AnswerParser.afterAnswer(text) ?? text : text,
-      fields: _fields,
-      garments: _garmentWords,
-      today: today,
-      nameFirst: step == OrderStep.name,
     );
     final several = switch (step) {
       OrderStep.name =>
         s.garment != null ||
+            s.style != null ||
+            s.unknownGarment != null ||
             s.hasMeasures ||
             s.hasExtras ||
             s.problems.contains(SentenceProblem.garment),
       OrderStep.garment => s.name != null || s.hasMeasures || s.hasExtras,
       OrderStep.reuse => s.hasMeasures || s.hasExtras,
-      OrderStep.measure => s.name != null || s.hasExtras || s.confirm,
+      OrderStep.measure =>
+        s.name != null || s.hasExtras || s.confirm || s.styleKnown,
       OrderStep.delivery =>
         s.hasMeasures ||
             s.mobile != null ||
             s.price != null ||
             s.advance != null,
-      _ => s.name != null || s.hasExtras || s.confirm && s.hasMeasures,
+      _ =>
+        s.name != null ||
+            s.hasExtras ||
+            s.style != null ||
+            s.confirm && s.hasMeasures,
     };
     if (!several) return null;
     if (step == OrderStep.reuse) {
@@ -277,6 +318,16 @@ class OrderFlowController extends Conversation {
     }
     return _useSentence(s);
   }
+
+  OrderSentence _sentence(String text) => OrderSentence.parse(
+    text,
+    fields: _fields,
+    garments: _garmentWords,
+    styles: styles.words,
+    today: today,
+    nameFirst: step == OrderStep.name,
+    garmentFirst: step == OrderStep.garment || step == OrderStep.newGarment,
+  );
 
   Future<void> _useSentence(OrderSentence s) async {
     final mine = ++turn;
@@ -297,10 +348,19 @@ class OrderFlowController extends Conversation {
     } else {
       matches = const [];
     }
-    if (draft.garment == null || step == OrderStep.garment) {
-      final garment = garments.where((g) => g.code == s.garment).firstOrNull;
-      if (garment != null) _setGarment(garment);
+    final reviewing = step == OrderStep.review || step == OrderStep.correct;
+    if (draft.garment == null ||
+        step == OrderStep.garment ||
+        reviewing && s.style != null) {
+      final garment = _known(s.garment);
+      if (garment != null) _setGarment(garment, style: s.style ?? '');
     }
+    // A style that nobody knows counts only next to its garment.
+    if (s.style case final style?
+        when s.styleKnown || reviewing || draft.garment == null) {
+      _setStyle(style);
+    }
+    if (draft.garment == null) _unknownGarment = s.unknownGarment;
     _readBackSoon |= s.confirm;
     final missed = <Msg>[
       if (s.problems.contains(SentenceProblem.mobile)) T.mobileMissed,
@@ -388,12 +448,15 @@ class OrderFlowController extends Conversation {
     OrderStep.name => [
       for (final w in _words)
         if (Tokenizer.suits(lang, w.spoken)) w.spoken,
+      ..._styleHints,
     ],
-    OrderStep.garment => [
+    OrderStep.garment || OrderStep.newGarment || OrderStep.style => [
       for (final w in _words)
         if (w.kind == WordKind.garment && Tokenizer.suits(lang, w.spoken))
           w.spoken,
+      ..._styleHints,
     ],
+    OrderStep.newSizes => [for (final f in knownSizes) f.name(lang)],
     OrderStep.measure || OrderStep.review || OrderStep.correct => [
       for (final w in _words)
         if (w.kind == WordKind.field &&
@@ -404,11 +467,17 @@ class OrderFlowController extends Conversation {
     _ => const [],
   };
 
+  Iterable<String> get _styleHints => {
+    for (final u in styleUses)
+      if (u.style case final s? when Tokenizer.suits(lang, s)) s,
+    for (final s in seedStyles) s.name.of(lang),
+  }.take(60);
+
   @override
   Duration get patience => Duration(
     milliseconds: switch (step) {
       OrderStep.name => 2000,
-      OrderStep.measure => 2500,
+      OrderStep.measure || OrderStep.newSizes => 2500,
       OrderStep.review || OrderStep.correct || OrderStep.design => 1600,
       _ => 1100,
     },
@@ -425,13 +494,18 @@ class OrderFlowController extends Conversation {
       ),
     );
     _persist();
-    return _heardSentence(heard.text) ?? _answer(heard.text);
+    // Numbers this person says in their own way.
+    final text = _numbers.replaceIn(heard.text, (t) => t);
+    return _heardSentence(text) ?? _answer(text);
   }
 
   Future<void> _answer(String text) => switch (step) {
     OrderStep.name => submitName(_cleanName(text)),
     OrderStep.customerMatch => _heardMatch(text),
     OrderStep.garment => _heardGarment(text),
+    OrderStep.newGarment => _heardNewGarment(text),
+    OrderStep.newSizes => _heardSizes(text),
+    OrderStep.style => _heardStyle(text),
     OrderStep.reuse => _heardReuse(text),
     OrderStep.measure => _heardMeasure(text),
     OrderStep.review => _heardReview(text),
@@ -453,6 +527,8 @@ class OrderFlowController extends Conversation {
     pendingText = null;
     pendingRupees = null;
     unknownWord = null;
+    suggestedPrice = null;
+    newGarment = null;
     saveFailed = false;
   }
 
@@ -536,21 +612,307 @@ class OrderFlowController extends Conversation {
 
   // ----------------------------------------------------------------- garment
 
+  Garment? _known(String? code) =>
+      garments.where((g) => g.code == code).firstOrNull;
+
   Future<void> _goGarment() {
+    if (_unknownGarment case final thing?) {
+      _unknownGarment = null;
+      return askNewGarment(thing);
+    }
     _enter(OrderStep.garment);
-    return ask(T.askGarment);
+    return ask(T.askGarment, problem: _takeMissed());
   }
 
   Future<void> _heardGarment(String text) {
-    final found = _garmentWords.targetsIn(Tokenizer.tokens(text));
-    final garment = found.length == 1
-        ? garments.where((g) => g.code == found.single).firstOrNull
-        : null;
-    return garment == null ? again(T.notUnderstood) : chooseGarment(garment);
+    if (AnswerParser.yesNo(text) != null ||
+        Tokenizer.tokens(text).every(_noIdeaWords.contains)) {
+      return again(T.notUnderstood);
+    }
+    final s = _sentence(text);
+    final garment = _known(s.garment);
+    if (garment != null) return chooseGarment(garment, style: s.style ?? '');
+    if (s.style case final style?) _setStyle(style);
+    if (s.unknownGarment case final thing?) return askNewGarment(thing);
+    // Only the style was said: which garment is still the question.
+    return s.style != null ? ask(T.askGarment) : again(T.notUnderstood);
   }
 
-  Future<void> chooseGarment(Garment garment) {
-    _setGarment(garment);
+  static final _noIdeaWords = Tokenizer.words(const {
+    'ఏమో', 'తెలియదు', 'తెలీదు', 'ఏంటి', 'ఏమిటి', 'hello', 'హలో', 'what', //
+    'पता', 'नहीं', 'क्या', 'हेलो', 'தெரியாது', 'தெரியல', 'என்ன', 'ஹலோ',
+  });
+
+  /// Said where a garment belongs, but no garment that is known. It is asked
+  /// about before anything is done with it.
+  String? newGarment;
+  String? _unknownGarment;
+
+  Future<void> askNewGarment(String text) {
+    _enter(OrderStep.newGarment);
+    final name = text.trim();
+    newGarment = name;
+    if (name.isEmpty) return ask(T.askNewGarment);
+    return ask(T.isNewGarment(name));
+  }
+
+  Future<void> _heardNewGarment(String text) {
+    final name = newGarment ?? '';
+    final answer = AnswerParser.yesNo(text);
+    if (name.isNotEmpty) {
+      if (answer == YesNo.yes) return acceptNewGarment();
+      if (answer == YesNo.no) return _goGarment();
+      // Saying the same word again also means that it is right.
+      if (Tokenizer.key(text) == Tokenizer.key(name)) return acceptNewGarment();
+    } else if (answer != null) {
+      return again(T.notUnderstood);
+    }
+    return _heardGarment(text);
+  }
+
+  Future<void> sayGarmentAgain() => _goGarment();
+
+  /// The unknown word was only another way of saying [garment]. It is
+  /// remembered.
+  Future<void> teachGarment(Garment garment) async {
+    final word = newGarment!;
+    final mine = ++turn;
+    await _teach(WordKind.garment, garment.code, word);
+    _notPartOfName(word);
+    if (mine == turn) await chooseGarment(garment);
+  }
+
+  Future<void> _teach(WordKind kind, String target, String spoken) async {
+    final problem = await dictionary.teach(
+      kind: kind,
+      target: target,
+      spoken: spoken,
+    );
+    if (problem == null) _setWords(await dictionary.words());
+  }
+
+  /// "లక్ష్మి లెహంగా": before the garment was known, its name looked like part of
+  /// the person's name.
+  void _notPartOfName(String garment) {
+    final words = draft.name.split(' ');
+    final thing = garment.split(' ');
+    if (words.length <= thing.length || draft.customer != null) return;
+    final tail = words.sublist(words.length - thing.length);
+    if (Tokenizer.key(tail.join(' ')) != Tokenizer.key(garment)) return;
+    draft.name = words.sublist(0, words.length - thing.length).join(' ');
+    _nameShortened = true;
+  }
+
+  var _nameShortened = false;
+
+  // ------------------------------------------- the sizes of a new garment
+
+  /// Every size the shop knows, to choose from.
+  late List<MeasureField> knownSizes = _allSizes();
+  final Set<String> chosenSizes = {};
+
+  List<MeasureField> _allSizes() {
+    final byCode = <String, MeasureField>{};
+    for (final f in garments.expand((g) => g.fields)) {
+      final same = byCode[f.code];
+      byCode[f.code] = MeasureField(
+        id: '',
+        code: f.code,
+        names: same?.names ?? f.names,
+        minEighths: math.min(f.minEighths, same?.minEighths ?? f.minEighths),
+        maxEighths: math.max(f.maxEighths, same?.maxEighths ?? f.maxEighths),
+      );
+    }
+    return byCode.values.toList();
+  }
+
+  Future<void> acceptNewGarment() {
+    final name = newGarment!;
+    _enter(OrderStep.newSizes);
+    newGarment = name;
+    knownSizes = _allSizes();
+    chosenSizes.clear();
+    // Sizes that were already said are needed for certain.
+    if (_waitingMeasures case final s?) {
+      _chooseNamed(s.measures(MeasurementParser(_fields)));
+    }
+    return ask(
+      T.whichSizes(name),
+      say: '${tr(T.whichSizes(name))} ${tr(T.saySizes)}',
+    );
+  }
+
+  bool _chooseNamed(MeasurementParse parse) {
+    final named = {
+      ...parse.values.keys,
+      for (final i in parse.issues)
+        if (i is UnclearValue) i.field,
+    }.where((c) => knownSizes.any((f) => f.code == c));
+    chosenSizes.addAll(named);
+    return named.isNotEmpty;
+  }
+
+  void toggleSize(MeasureField field) {
+    quiet();
+    if (!chosenSizes.remove(field.code)) chosenSizes.add(field.code);
+    changed();
+  }
+
+  static final _enoughWords = Tokenizer.words(const {
+    'అంతే', 'చాలు', 'అయిపోయింది', 'అయ్యింది', 'done', 'enough', 'finished', //
+    'बस', 'हो', 'இவ்வளவுதான்', 'போதும்', 'அவ்வளவுதான்', 'முடிந்தது',
+  });
+
+  Future<void> _heardSizes(String text) {
+    final tokens = Tokenizer.tokens(text);
+    final named = <String>{};
+    for (var i = 0; i < tokens.length;) {
+      final hit = _fields.matchAt(tokens, i);
+      if (hit != null) named.add(hit.target);
+      i = hit?.end ?? i + 1;
+    }
+    named.removeWhere((c) => !knownSizes.any((f) => f.code == c));
+    chosenSizes.addAll(named);
+    // Values said together with the names are kept.
+    final s = _sentence(text);
+    final hasValues = s.measures(MeasurementParser(_fields)).values.isNotEmpty;
+    if (hasValues) _waitingMeasures = s;
+    if (hasValues ||
+        tokens.any(_enoughWords.contains) ||
+        named.isEmpty && AnswerParser.yesNo(text) != null) {
+      return sizesChosen();
+    }
+    return named.isEmpty ? again(T.notUnderstood) : ask(T.moreSizes);
+  }
+
+  /// Stores the new kind of garment and goes on with the order.
+  Future<void> sizesChosen() async {
+    if (saving) return;
+    if (chosenSizes.isEmpty) {
+      return again(T.pickOneSize, question: T.whichSizes(newGarment!));
+    }
+    saving = true;
+    quiet();
+    final Garment garment;
+    try {
+      garment = await catalog.addGarment(newGarment!, [
+        for (final f in knownSizes)
+          if (chosenSizes.contains(f.code)) f,
+      ]);
+      _setWords(await dictionary.words());
+    } on Object catch (e, stack) {
+      FlutterError.reportError(FlutterErrorDetails(exception: e, stack: stack));
+      saving = false;
+      if (isDisposed) return;
+      return ask(prompt, say: '', problem: T.saveFailed, listen: false);
+    }
+    saving = false;
+    garments.add(garment);
+    _notPartOfName(newGarment!);
+    if (!isDisposed) await chooseGarment(garment);
+  }
+
+  // ------------------------------------------------------------------- style
+
+  /// The style exactly as the phone heard it, while nobody has confirmed it.
+  String? _styleHeard;
+
+  /// "రౌండ్ నెక్". Empty means an ordinary one.
+  void _setStyle(String text, {bool byVoice = true}) {
+    final style = styles.tidy(text, lang);
+    if (styles.key(style) != styles.key(draft.styleName)) {
+      // Another style has another price.
+      if (draft.price == null) draft.priceAsked = false;
+    }
+    _styleHeard = byVoice && style.isNotEmpty && !styles.knows(style)
+        ? style
+        : null;
+    draft.styleName = style;
+    _persist();
+  }
+
+  Future<void> correctStyle() {
+    _enter(OrderStep.style);
+    return ask(T.askStyle(draft.garment!.names));
+  }
+
+  /// Styles to choose by touch: this shop's own first.
+  List<String> get styleChoices {
+    final seen = <String>{};
+    return [
+      for (final text in [
+        for (final u in styleUses)
+          if (u.garmentId == draft.garment?.id) ?u.style,
+        for (final s in seedStyles) s.name.of(lang),
+      ])
+        if (seen.add(styles.key(text))) StyleBook.show(text, lang),
+    ].take(16).toList();
+  }
+
+  Future<void> _heardStyle(String text) {
+    final answer = AnswerParser.yesNo(text);
+    if (answer != null) return _goReview();
+    final s = _sentence(text);
+    final style = s.garment == null ? text.trim() : s.style ?? '';
+    return submitStyle(style, byVoice: true);
+  }
+
+  /// A style said, typed or tapped to put another one right. What was misheard
+  /// before is remembered, unless it was a style of its own.
+  Future<void> submitStyle(String text, {bool byVoice = false}) async {
+    final wrong = _styleHeard;
+    final mine = ++turn;
+    _setStyle(text.trim(), byVoice: byVoice);
+    final right = draft.styleName!;
+    if (wrong != null && right.isNotEmpty && right != wrong) {
+      await _teach(WordKind.style, right, wrong);
+    }
+    if (mine == turn) await _goReview();
+  }
+
+  /// The newest price of this garment in this style.
+  int? get lastPrice {
+    final key = styles.key(draft.styleName);
+    return styleUses
+        .where(
+          (u) =>
+              u.garmentId == draft.garment?.id &&
+              u.price != null &&
+              styles.key(u.style) == key,
+        )
+        .firstOrNull
+        ?.price;
+  }
+
+  /// Shown to be accepted or replaced. Never used without a yes.
+  int? suggestedPrice;
+
+  Future<void> _goPrice() {
+    final last = lastPrice;
+    _enter(OrderStep.price);
+    draft.priceAsked = true;
+    _persist();
+    suggestedPrice = last;
+    final title = draft.title!;
+    return last == null
+        ? ask(T.askPriceOf(title), problem: _takeMissed())
+        : ask(
+            T.askSamePrice,
+            say:
+                '${tr(title)}. ${tr(T.lastPriceLabel)}, '
+                '${spoken.rupees(last)}. ${tr(T.askSamePrice)}',
+            problem: _takeMissed(),
+          );
+  }
+
+  Future<void> otherPrice() {
+    suggestedPrice = null;
+    unclearCount = 0;
+    return ask(T.askPriceOf(draft.title!));
+  }
+
+  Future<void> chooseGarment(Garment garment, {String? style}) {
+    _setGarment(garment, style: style);
     if (_waitingMeasures case final s?) {
       _waitingMeasures = null;
       if (!_applySentenceMeasures(s)) _missed = T.measuresMissed;
@@ -559,8 +921,15 @@ class OrderFlowController extends Conversation {
     return _advance();
   }
 
-  void _setGarment(Garment garment) {
-    if (garment.id != draft.garment?.id) {
+  /// With [style] null, a style said before the garment is kept.
+  void _setGarment(Garment garment, {String? style}) {
+    final before = draft.garment;
+    if (style != null && (style.isNotEmpty || before != null)) _setStyle(style);
+    if (style == null && before != null && before.id != garment.id) {
+      _setStyle('');
+    }
+    if (garment.id != before?.id) {
+      if (draft.price == null) draft.priceAsked = false;
       // The same body word can mean another size on another garment, so
       // nothing is carried over silently.
       draft.garment = garment;
@@ -766,7 +1135,7 @@ class OrderFlowController extends Conversation {
     final garment = draft.garment!;
     final parts = <String>[
       draft.name,
-      garment.name(lang),
+      tr(draft.title!),
       for (final f in garment.fields)
         if (draft.values[f.code] case final v?)
           '${f.name(lang)}, ${spoken.measurement(v.eighths)}',
@@ -809,6 +1178,7 @@ class OrderFlowController extends Conversation {
   }
 
   Future<void> _goReview() async {
+    if (!isSaved && draft.price == null && !draft.priceAsked) return _goPrice();
     _enter(OrderStep.review);
     prompt = T.askConfirm;
     _returnToReview = false;
@@ -861,6 +1231,10 @@ class OrderFlowController extends Conversation {
   static final _garmentLabelWords = Tokenizer.words(const {
     'రకం', 'garment', 'कपड़ा', 'துணி', //
   });
+  static final _styleWords = Tokenizer.words(const {
+    'మోడల్', 'మోడలు', 'డిజైన్', 'స్టైల్', 'style', 'model', 'design', 'मॉडल', //
+    'डिज़ाइन', 'स्टाइल', 'மாடல்', 'டிசைன்', 'ஸ்டைல்',
+  });
   static final _dateWords = Tokenizer.words(const {
     'తేదీ', 'తేది', 'డెలివరీ', 'date', 'delivery', 'तारीख', 'डिलीवरी', //
     'தேதி', 'டெலிவரி',
@@ -882,6 +1256,7 @@ class OrderFlowController extends Conversation {
       if (tokens.any(AnswerParser.phoneWords.contains)) return correctMobile();
       if (OrderSentence.namesPrice(tokens)) return correctPrice();
       if (OrderSentence.namesAdvance(tokens)) return correctAdvance();
+      if (tokens.any(_styleWords.contains)) return correctStyle();
       if (tokens.any(_garmentLabelWords.contains)) return _goGarment();
       if (_garmentWords.targetsIn(tokens).length == 1) {
         return _heardGarment(text);
@@ -1001,6 +1376,7 @@ class OrderFlowController extends Conversation {
       advancePaidOn: today,
       designNote: draft.designNote,
       designId: draft.designId,
+      styleName: draft.styleName,
     );
     final fresh = draft.transcripts.sublist(_savedTranscripts);
     try {
@@ -1077,11 +1453,37 @@ class OrderFlowController extends Conversation {
     };
   }
 
-  Future<void> skipExtra() =>
-      isSaved ? _goExtra(OrderStep.values[step.index + 1]) : _goReview();
+  Future<void> skipExtra() {
+    if (!isSaved) return _goReview();
+    var next = OrderStep.values[step.index + 1];
+    // What was said with the order is not asked again.
+    if (next == OrderStep.price && price != null) next = OrderStep.advance;
+    if (next == OrderStep.advance && advance != null) next = OrderStep.photos;
+    return _goExtra(next);
+  }
 
   Future<void> _heardExtra(String text) {
     final answer = AnswerParser.yesNo(text);
+    if (suggestedPrice case final last?) {
+      final tokens = Tokenizer.tokens(text);
+      if (AnswerParser.rupees(AnswerParser.afterAnswer(text) ?? text) == null) {
+        if (answer == YesNo.yes || tokens.any(_sameWords.contains)) {
+          return submitRupees(last);
+        }
+        if (answer == YesNo.no) return otherPrice();
+      }
+    }
+    if (step == OrderStep.price && !isSaved) {
+      // "500, అడ్వాన్స్ 200, సోమవారం": more than the price was said.
+      final s = _sentence(text);
+      if (s.advance != null || s.dates.isNotEmpty || s.mobile != null) {
+        s.price ??= AnswerParser.rupees(
+          Tokenizer.tokens(text).takeWhile(_isAmount).join(' '),
+        );
+        return _useSentence(s);
+      }
+      if (Tokenizer.tokens(text).any(_laterWords.contains)) return skipExtra();
+    }
     if (pendingText != null || pendingRupees != null) {
       if (answer == YesNo.yes) return confirmPending();
       if (answer == YesNo.no) return _goExtra(step);
@@ -1098,15 +1500,26 @@ class OrderFlowController extends Conversation {
         pendingText = text.trim();
         return ask(T.askOk, say: '${text.trim()}. ${tr(T.askOk)}');
       default:
-        final rupees = AnswerParser.rupees(text);
+        // "కాదు, 600"
+        final rupees = AnswerParser.rupees(
+          AnswerParser.afterAnswer(text) ?? text,
+        );
         if (rupees == null || rupees <= 0 || rupees > AppConfig.maxRupees) {
           return again(T.amountUnclear);
         }
         if (_advanceTooBig(rupees)) return again(T.advanceTooBig);
+        // Before saving, everything is read back anyway.
+        if (step == OrderStep.price && !isSaved) return submitRupees(rupees);
         pendingRupees = rupees;
         return ask(T.askOk, say: '${tr(T.rupees(rupees))}. ${tr(T.askOk)}');
     }
   }
+
+  static bool _isAmount(String token) => NumberParser.isNumberStart([token], 0);
+
+  static final _laterWords = Tokenizer.words(const {
+    'తర్వాత', 'తరువాత', 'later', 'बाद', 'பிறகு', 'அப்புறம்', //
+  });
 
   bool _advanceTooBig(int rupees) {
     final total = price;
@@ -1241,10 +1654,15 @@ class OrderFlowController extends Conversation {
       return false;
     }
     switch (step) {
-      case OrderStep.mobile || OrderStep.price || OrderStep.advance:
+      case OrderStep.mobile ||
+          OrderStep.price ||
+          OrderStep.advance ||
+          OrderStep.style:
         unawaited(_goReview());
       case OrderStep.customerMatch || OrderStep.garment:
         unawaited(_goName());
+      case OrderStep.newGarment || OrderStep.newSizes:
+        unawaited(_goGarment());
       case OrderStep.reuse || OrderStep.measure:
         _reuseAsked = null;
         unawaited(_goGarment());

@@ -6,6 +6,7 @@ import '../../config/app_config.dart';
 import '../../core/calendar_date.dart';
 import '../../core/eighths.dart';
 import '../../core/voice/number_parser.dart';
+import '../../core/voice/styles.dart';
 import '../../core/voice/tokenizer.dart';
 import '../db/app_database.dart';
 import '../../l10n/lang.dart';
@@ -90,22 +91,71 @@ class SqliteCatalogRepository implements CatalogRepository {
           'max_eighths': AppConfig.tapeMaxInches * Eighths.perInch,
           'sort_order': garment.fields.length,
         });
-        // Its name is also the word that means it, if that word is free.
-        final tokens = Tokenizer.tokens(text);
-        final taken = await tx.query(
-          'dictionary_words',
-          where: "shop_id = ? AND kind = 'field' AND spoken_key = ?",
-          whereArgs: [_app.shopId, tokens.join()],
-        );
-        if (tokens.isNotEmpty && taken.isEmpty) {
-          await _app.insert(tx, 'dictionary_words', {
-            'kind': WordKind.field.name,
-            'target': code,
-            'spoken': tokens.join(' '),
-            'spoken_key': tokens.join(),
-            'verified': 1,
-          });
-        }
+        await _nameIsWord(tx, WordKind.field, code, text);
+      });
+
+  /// Its name is also the word that means it, if that word is free.
+  Future<void> _nameIsWord(
+    DatabaseExecutor tx,
+    WordKind kind,
+    String code,
+    String name,
+  ) async {
+    final tokens = Tokenizer.tokens(name);
+    final taken = await tx.query(
+      'dictionary_words',
+      where: 'shop_id = ? AND kind = ? AND spoken_key = ?',
+      whereArgs: [_app.shopId, kind.name, tokens.join()],
+    );
+    if (tokens.isEmpty || taken.isNotEmpty) return;
+    await _app.insert(tx, 'dictionary_words', {
+      'kind': kind.name,
+      'target': code,
+      'spoken': tokens.join(' '),
+      'spoken_key': tokens.join(),
+      'verified': 1,
+    });
+  }
+
+  @override
+  Future<Garment> addGarment(String name, List<MeasureField> fields) async {
+    final text = name.trim();
+    final code = 'own_${AppDatabase.newId()}';
+    await _app.db.transaction((tx) async {
+      final last = await tx.rawQuery(
+        'SELECT MAX(sort_order) AS n FROM garment_types WHERE shop_id = ?',
+        [_app.shopId],
+      );
+      final id = await _app.insert(tx, 'garment_types', {
+        'code': code,
+        for (final l in Lang.values) 'name_${l.name}': text,
+        'sort_order': (last.single['n'] as int? ?? -1) + 1,
+      });
+      for (final (i, f) in fields.indexed) {
+        await _app.insert(tx, 'measurement_fields', {
+          'garment_type_id': id,
+          'code': f.code,
+          for (final l in Lang.values) 'name_${l.name}': f.name(l),
+          'min_eighths': f.minEighths,
+          'max_eighths': f.maxEighths,
+          'sort_order': i,
+        });
+      }
+      await _nameIsWord(tx, WordKind.garment, code, text);
+    });
+    return (await garments()).firstWhere((g) => g.code == code);
+  }
+
+  @override
+  Future<void> renameGarment(String garmentId, String name, Lang lang) =>
+      _app.update(_app.db, 'garment_types', garmentId, {
+        'name_${lang.name}': name.trim(),
+      });
+
+  @override
+  Future<void> setGarmentActive(String garmentId, {required bool active}) =>
+      _app.update(_app.db, 'garment_types', garmentId, {
+        'active': active ? 1 : 0,
       });
 }
 
@@ -188,6 +238,7 @@ Future<List<Garment>> _loadGarments(
         id: g['id']! as String,
         code: g['code']! as String,
         names: _names(g),
+        active: g['active'] == 1,
         fields: [
           for (final f in fields)
             if (f['garment_type_id'] == g['id'])
@@ -238,8 +289,22 @@ class SqliteDictionaryRepository implements DictionaryRepository {
     final tokens = Tokenizer.tokens(spoken);
     final key = tokens.join();
     if (key.isEmpty) return TeachProblem.empty;
-    for (var i = 0; i < tokens.length; i++) {
-      if (NumberParser.isNumberStart(tokens, i)) return TeachProblem.isNumber;
+    if (kind == WordKind.number) {
+      // It must not change what is already a number or another word.
+      if (NumberParser.matchAt(tokens, 0)?.end == tokens.length ||
+          tokens.any((t) => t.contains(RegExp(r'\d')))) {
+        return TeachProblem.isNumber;
+      }
+      final other = await _app.db.query(
+        'dictionary_words',
+        where: 'shop_id = ? AND kind != ? AND spoken_key = ?',
+        whereArgs: [_app.shopId, kind.name, key],
+      );
+      if (other.isNotEmpty) return TeachProblem.usedElsewhere;
+    } else {
+      for (var i = 0; i < tokens.length; i++) {
+        if (NumberParser.isNumberStart(tokens, i)) return TeachProblem.isNumber;
+      }
     }
     return _app.db.transaction((tx) async {
       final old = await tx.query(
@@ -500,11 +565,14 @@ class SqliteOrderRepository implements OrderRepository {
     }
     if (input.price != null ||
         input.designNote != null ||
+        input.styleName != null ||
         input.designId != null) {
       await _app.update(tx, 'orders', orderId, {
         'price_rupees': ?input.price,
         'design_note': ?input.designNote,
         'design_id': ?input.designId,
+        if (input.styleName case final s?)
+          'style_name': s.trim().isEmpty ? null : s.trim(),
       });
     }
     if (input.advance case final a?) {
@@ -690,6 +758,24 @@ WHERE m.order_id = (
       _app.update(_app.db, 'orders', orderId, {'price_rupees': rupees});
 
   @override
+  Future<List<StyleUse>> styleUses() async => [
+    for (final r in await _app.db.query(
+      'orders',
+      columns: ['garment_type_id', 'style_name', 'price_rupees'],
+      where:
+          'shop_id = ? AND '
+          '(style_name IS NOT NULL OR price_rupees IS NOT NULL)',
+      whereArgs: [_app.shopId],
+      orderBy: 'created_at DESC, rowid DESC',
+    ))
+      (
+        garmentId: r['garment_type_id']! as String,
+        style: r['style_name'] as String?,
+        price: r['price_rupees'] as int?,
+      ),
+  ];
+
+  @override
   Future<void> setAdvance(String orderId, int rupees, CalendarDate paidOn) =>
       _app.db.transaction((tx) => _writeAdvance(tx, orderId, rupees, paidOn));
 
@@ -744,6 +830,7 @@ WHERE o.shop_id = ?''';
     status: OrderStatus.values.byName(r['status']! as String),
     priceRupees: r['price_rupees'] as int?,
     paidTotal: r['paid_total']! as int,
+    styleName: r['style_name'] as String?,
   );
 
   @override
@@ -777,6 +864,7 @@ WHERE o.shop_id = ?''';
       orderBy: orderBy,
     );
     final row = rows.single;
+    final shapes = StyleBook.shapes(row['style_name'] as String?);
     final summary = _summary(row, await _loadGarments(_app, activeOnly: false));
     final codes = {for (final f in summary.garment.fields) f.id: f.code};
     final measurements = await children('order_measurements', 'created_at');
@@ -833,9 +921,9 @@ WHERE o.shop_id = ?''';
       designNote: row['design_note'] as String?,
       designFile: row['design_file'] as String?,
       style: GarmentStyle(
-        neckFront: row['neck_front'] as String?,
+        neckFront: row['neck_front'] as String? ?? shapes.neck,
         neckBack: row['neck_back'] as String?,
-        sleeve: row['sleeve'] as String?,
+        sleeve: row['sleeve'] as String? ?? shapes.sleeve,
       ),
     );
   }

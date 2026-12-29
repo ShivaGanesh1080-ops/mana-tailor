@@ -37,6 +37,7 @@ abstract final class NumberParser {
   static final _byWords = Tokenizer.words(const {
     'by', 'బై', 'బటా', 'बाई', 'बाय', 'बटा', 'பை', 'upon', //
   });
+  static const _inEightWords = {'எட்டில்', 'எட்டுல'};
   static const _lessWords = {'తక్కువ'};
 
   static final _digits = RegExp(r'^\d+$');
@@ -209,6 +210,15 @@ abstract final class NumberParser {
         eighths: Eighths.fromFraction(_int(m[1]!), _int(m[2]!)),
         end: i + 1,
       );
+    }
+    // "எட்டில் ஒரு பங்கு": one part in eight.
+    if (_inEightWords.contains(t[i]) &&
+        i + 2 < t.length &&
+        t[i + 2] == 'பங்கு') {
+      final parts = t[i + 1] == 'ஒரு' ? 1 : _smallAt(t, i + 1);
+      if (parts != null && parts > 0 && parts < 8) {
+        return NumberMatch(eighths: parts, end: i + 3);
+      }
     }
     final top = _smallAt(t, i);
     if (top != null && i + 1 < t.length) {

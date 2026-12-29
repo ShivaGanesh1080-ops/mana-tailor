@@ -1,7 +1,7 @@
 /// Every table: UUID text id, shop_id, created_at, updated_at (UTC ISO-8601).
 /// Dates are 'YYYY-MM-DD'. Measurements are whole eighths of an inch and money
 /// is whole rupees; CHECK constraints stop anything else being stored.
-const int schemaVersion = 2;
+const int schemaVersion = 3;
 
 const _common = '''
   id TEXT PRIMARY KEY NOT NULL,
@@ -141,6 +141,29 @@ CREATE TABLE designs ($_common,
   'ALTER TABLE orders ADD COLUMN neck_back TEXT',
   'ALTER TABLE orders ADD COLUMN sleeve TEXT',
   'CREATE INDEX idx_orders_status ON orders (shop_id, status, delivery_date)',
+];
+
+/// Version 3: the style is part of the order ("రౌండ్ నెక్ బ్లౌజ్"), and words
+/// can also be learned for styles and numbers. SQLite cannot change a CHECK, so
+/// the word list is copied into a new table.
+const List<String> schemaV3 = [
+  'ALTER TABLE orders ADD COLUMN style_name TEXT',
+  '''
+CREATE TABLE dictionary_words_new ($_common,
+  kind TEXT NOT NULL CHECK (kind IN ('field', 'garment', 'style', 'number')),
+  target TEXT NOT NULL,
+  spoken TEXT NOT NULL,
+  spoken_key TEXT NOT NULL,
+  verified INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (shop_id, kind, spoken_key)
+)''',
+  'INSERT INTO dictionary_words_new (id, shop_id, created_at, updated_at, '
+      'kind, target, spoken, spoken_key, verified) '
+      'SELECT id, shop_id, created_at, updated_at, '
+      'kind, target, spoken, spoken_key, verified '
+      'FROM dictionary_words ORDER BY rowid',
+  'DROP TABLE dictionary_words',
+  'ALTER TABLE dictionary_words_new RENAME TO dictionary_words',
 ];
 
 /// Every table that holds shop data, parents before children. A backup copies

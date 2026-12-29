@@ -1,5 +1,6 @@
 import '../core/calendar_date.dart';
 import '../core/rupees.dart';
+import '../core/voice/styles.dart';
 import '../l10n/lang.dart';
 import '../l10n/msg.dart';
 
@@ -9,9 +10,13 @@ class Garment {
     required this.code,
     required this.names,
     required this.fields,
+    this.active = true,
   });
   final String id;
   final String code;
+
+  /// False when it was hidden in Settings. Old orders still show it.
+  final bool active;
   final Msg names;
   final List<MeasureField> fields;
 
@@ -47,7 +52,9 @@ class MeasureField {
   bool inRange(int eighths) => eighths >= minEighths && eighths <= maxEighths;
 }
 
-enum WordKind { field, garment }
+/// What a learned word stands for. For a style the target is its code or its
+/// own text; for a number it is the number in digits.
+enum WordKind { field, garment, style, number }
 
 class DictionaryWord {
   const DictionaryWord({
@@ -184,6 +191,9 @@ class GarmentStyle {
   final String? sleeve;
 }
 
+/// A style and price used on an earlier order.
+typedef StyleUse = ({String garmentId, String? style, int? price});
+
 /// What is needed to save an order.
 class OrderInput {
   const OrderInput({
@@ -198,6 +208,7 @@ class OrderInput {
     this.advancePaidOn,
     this.designNote,
     this.designId,
+    this.styleName,
   });
 
   /// An existing customer chosen by touch or voice; null means "new name".
@@ -216,6 +227,9 @@ class OrderInput {
   final CalendarDate? advancePaidOn;
   final String? designNote;
   final String? designId;
+
+  /// "రౌండ్ నెక్". Empty removes it.
+  final String? styleName;
 }
 
 class OrderSummary {
@@ -227,6 +241,7 @@ class OrderSummary {
     required this.status,
     this.priceRupees,
     this.paidTotal = 0,
+    this.styleName,
   });
   final String id;
   final Customer customer;
@@ -235,6 +250,10 @@ class OrderSummary {
   final OrderStatus status;
   final int? priceRupees;
   final int paidTotal;
+  final String? styleName;
+
+  /// Style and garment together: "రౌండ్ నెక్ బ్లౌజ్".
+  Msg get title => StyleBook.title(styleName, garment.names);
 
   /// Null while the price is not known.
   int? get balance => switch (priceRupees) {

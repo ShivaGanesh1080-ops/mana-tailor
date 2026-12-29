@@ -180,6 +180,12 @@ class InfoLabel extends StatelessWidget {
             ],
           ),
         ),
+        if (onTap != null)
+          const Icon(
+            Icons.edit_rounded,
+            color: AppColors.marigoldDeep,
+            size: 26,
+          ),
       ],
     ),
   );

@@ -21,6 +21,16 @@ class OrderSentence {
   /// Garment code.
   String? garment;
 
+  /// What was said about the garment, such as "రౌండ్ నెక్", as it was said.
+  String? style;
+
+  /// True when [style] holds a style the shop knows, and not only words that
+  /// happened to stand before the garment.
+  bool styleKnown = false;
+
+  /// Said where a garment belongs, but no garment that is known.
+  String? unknownGarment;
+
   /// One date, or the two a weekday can mean.
   List<CalendarDate> dates = const [];
   String? mobile;
@@ -98,7 +108,26 @@ class OrderSentence {
     'కొలతలు', 'కొలత', 'కొలతలూ', 'ఆర్డర్', 'కస్టమర్', 'మెజర్మెంట్స్', //
     'measurements', 'measurement', 'order', 'customer', 'for', 'కోసం',
     'नाप', 'माप', 'ऑर्डर', 'ग्राहक', 'लिए', 'அளவு', 'அளவுகள்', 'ஆர்டர்',
-    'வாடிக்கையாளர்',
+    'வாடிக்கையாளர்', 'a', 'an', 'the', 'new', 'కొత్త', 'नया', 'नई', 'புது',
+    'புதிய',
+  });
+
+  /// "సతి వాళ్ళ అమ్మ": still the person, not a style.
+  static final _family = Tokenizer.words(const {
+    'అమ్మ',
+    'నాన్న',
+    'అక్క',
+    'చెల్లి',
+    'చెల్లెలు',
+    'అన్న',
+    'తమ్ముడు',
+    'భార్య', //
+    'కూతురు', 'కోడలు', 'అత్త', 'వదిన', 'పిన్ని', 'అమ్మమ్మ', 'నానమ్మ', 'తల్లి',
+    'పాప', 'పెద్దమ్మ', 'అమ్మాయి', 'మరదలు', 'mother', 'sister', 'wife',
+    'daughter', 'aunty', 'aunt', 'माँ', 'मां', 'मम्मी', 'बहन', 'दीदी',
+    'पत्नी', 'बीवी', 'बेटी', 'बहू', 'भाभी', 'चाची', 'मौसी', 'दादी', 'नानी',
+    'அம்மா', 'அக்கா', 'தங்கை', 'தங்கச்சி', 'மனைவி', 'மகள்', 'மருமகள்',
+    'அத்தை', 'அண்ணி', 'சித்தி', 'பாட்டி', 'பொண்ணு',
   });
 
   /// After a name: "of", "from the house of", "Mr/Mrs".
@@ -117,18 +146,36 @@ class OrderSentence {
   static const _maxNameWords = 4;
 
   /// [nameFirst] is true while the name is still wanted: unknown words at the
-  /// start are then the name.
+  /// start are then the name. With [garmentFirst] they are the garment.
   static OrderSentence parse(
     String text, {
     required PhraseDictionary fields,
     required PhraseDictionary garments,
     required CalendarDate today,
+    PhraseDictionary? styles,
     bool nameFirst = false,
-  }) => _Reader(text, fields, garments, today, nameFirst).read();
+    bool garmentFirst = false,
+  }) => _Reader(
+    text,
+    fields,
+    garments,
+    styles ?? PhraseDictionary(const {}),
+    today,
+    nameFirst,
+    garmentFirst,
+  ).read();
 }
 
 class _Reader {
-  _Reader(String text, this.fields, this.garments, this.today, this.nameFirst) {
+  _Reader(
+    String text,
+    this.fields,
+    this.garments,
+    this.styles,
+    this.today,
+    this.nameFirst,
+    this.garmentFirst,
+  ) {
     for (final word in text.split(RegExp(r'\s+'))) {
       // A phone number written with dashes is still one number.
       final phone = word.replaceAll(RegExp(r'^\+|-|[.,]$'), '');
@@ -143,8 +190,10 @@ class _Reader {
 
   final PhraseDictionary fields;
   final PhraseDictionary garments;
+  final PhraseDictionary styles;
   final CalendarDate today;
   final bool nameFirst;
+  final bool garmentFirst;
 
   final t = <String>[];
 
@@ -153,16 +202,25 @@ class _Reader {
   final originals = <String>[];
 
   final out = OrderSentence._();
-  final _segment = <String>[];
+
+  /// Tokens left for the measurements, cut where something was taken out.
+  final _segments = <List<int>>[[]];
+
+  /// Tokens in [_segments] that nothing explains yet.
+  final _loose = <int>{};
+  final _style = <int>{};
+  final _garmentAt = <int>{};
   final _garmentsFound = <String>{};
   final _start = <int>[]; // unknown words before anything else
   var _started = false;
   int? _bareAmount;
 
   void _cut() {
-    if (_segment.isNotEmpty) out._measures.add(_segment.join(' '));
-    _segment.clear();
+    if (_segments.last.isNotEmpty) _segments.add([]);
   }
+
+  void _keep(int start, int end) =>
+      _segments.last.addAll([for (var i = start; i < end; i++) i]);
 
   OrderSentence read() {
     var i = 0;
@@ -172,6 +230,7 @@ class _Reader {
           _name(i) ??
           _mobile(i) ??
           _money(i) ??
+          _styleWords(i) ??
           _field(i) ??
           _date(i) ??
           _garment(i);
@@ -181,6 +240,12 @@ class _Reader {
         continue;
       }
       final w = t[i];
+      if (!_started &&
+          _start.isNotEmpty &&
+          OrderSentence._belonging.contains(w)) {
+        _start.add(i++);
+        continue;
+      }
       if (OrderSentence._ignored.contains(w) || DateParser.isDateFiller(w)) {
         i++;
         continue;
@@ -189,23 +254,31 @@ class _Reader {
       if (number != null) {
         // "లక్ష్మి చతి 36": the word right before a number is not the name.
         if (!_started && _start.isNotEmpty) {
-          _segment.addAll([t[_start.removeLast()]]);
+          _segments.last.add(_start.removeLast());
         }
         _started = true;
-        _segment.addAll(t.sublist(i, number.end));
+        _keep(i, number.end);
         i = number.end;
         continue;
       }
-      if (nameFirst && !_started) {
+      if ((nameFirst || garmentFirst) && !_started) {
         _start.add(i);
       } else {
-        _segment.add(w);
+        _segments.last.add(i);
+        _loose.add(i);
       }
       i++;
     }
-    _cut();
     out.price ??= _bareAmount;
-    if (out.name == null && _start.isNotEmpty) _useName(_start);
+    _readStart();
+    _useStyle();
+    for (final part in _segments) {
+      final left = [
+        for (final i in part)
+          if (!_style.contains(i)) t[i],
+      ];
+      if (left.isNotEmpty) out._measures.add(left.join(' '));
+    }
     if (_garmentsFound.length == 1) out.garment = _garmentsFound.single;
     if (_garmentsFound.length > 1) out.problems.add(SentenceProblem.garment);
     if (out.dates.isEmpty && _dateSeen) out.problems.add(SentenceProblem.date);
@@ -222,6 +295,89 @@ class _Reader {
       out.advance = null;
     }
     return out;
+  }
+
+  // -------------------------------------------------------- name and garment
+
+  /// The person ends here: "లక్ష్మి గారి", "సతీష్‌వాళ్ళ" or a comma.
+  bool _endsPerson(int i) =>
+      OrderSentence._belonging.contains(t[i]) ||
+      _endsPhrase(i) ||
+      OrderSentence._joinedBelonging.hasMatch(
+        originals[from[i]].replaceAll(OrderSentence._edges, ''),
+      );
+
+  bool _endsPhrase(int i) =>
+      (i + 1 == t.length || from[i + 1] != from[i]) &&
+      originals[from[i]].endsWith(',');
+
+  /// Shares out the words said before anything else: the name, then perhaps a
+  /// style or a garment that is not known.
+  void _readStart() {
+    if (_start.isEmpty) return;
+    var rest = _start;
+    if (nameFirst) {
+      var end = 0;
+      if (out.name == null) {
+        end = _start.indexWhere(_endsPerson) + 1;
+        while (end > 0 &&
+            end < _start.length &&
+            (OrderSentence._belonging.contains(t[_start[end]]) ||
+                OrderSentence._family.contains(t[_start[end]]))) {
+          end++;
+        }
+        if (end == 0) end = _start.length;
+        _useName(_start.sublist(0, end));
+      }
+      rest = _start.sublist(end);
+    }
+    rest = [
+      for (final i in rest)
+        if (!OrderSentence._belonging.contains(t[i])) i,
+    ];
+    if (rest.isEmpty) return;
+    if (_garmentAt.contains(rest.last + 1) || _style.contains(rest.last + 1)) {
+      _style.addAll(rest);
+    } else if (_garmentsFound.isEmpty) {
+      out.unknownGarment = _asSaid(rest);
+    }
+  }
+
+  void _useStyle() {
+    if (_style.isEmpty) return;
+    // "రౌండ్ నెక్ ఫ్రాక్"
+    if (_garmentsFound.isEmpty && out.unknownGarment == null) {
+      final last = _style.reduce((a, b) => a > b ? a : b);
+      final thing = <int>[];
+      for (var i = last + 1; _loose.contains(i); i++) {
+        thing.add(i);
+      }
+      if (thing.isNotEmpty) {
+        out.unknownGarment = _asSaid(thing);
+        for (final part in _segments) {
+          part.removeWhere(thing.contains);
+        }
+      }
+    }
+    final text = _asSaid(_style.toList()..sort());
+    if (text.isNotEmpty) out.style = text;
+  }
+
+  String _asSaid(List<int> tokens) => [
+    for (final index in {for (final i in tokens) from[i]})
+      originals[index].replaceAll(OrderSentence._edges, ''),
+  ].join(' ');
+
+  int? _styleWords(int i) {
+    final found = styles.matchAt(t, i);
+    if (found == null) return null;
+    // "బ్యాక్ నెక్ 8" is a size even if a style begins the same way.
+    final field = fields.matchAt(t, i);
+    if (field != null && field.end >= found.end) return null;
+    _cut();
+    _style.addAll([for (var k = i; k < found.end; k++) k]);
+    out.styleKnown = true;
+    return found.end;
   }
 
   int? _confirm(int i) {
@@ -265,6 +421,7 @@ class _Reader {
       !DateParser.isDatePhrase([t[i]]) &&
       fields.matchAt(t, i) == null &&
       garments.matchAt(t, i) == null &&
+      styles.matchAt(t, i) == null &&
       !NumberParser.isNumberStart(t, i);
 
   void _useName(List<int> tokens) {
@@ -397,14 +554,14 @@ class _Reader {
       _garmentsFound.add(garment.target);
     }
     out._fieldNamed = true;
-    _segment.addAll(t.sublist(i, field.end));
+    _keep(i, field.end);
     var end = field.end;
     while (end < t.length && OrderSentence._ignored.contains(t[end])) {
       end++;
     }
     final number = NumberParser.matchAt(t, end);
     if (number == null) return field.end;
-    _segment.addAll(t.sublist(end, number.end));
+    _keep(end, number.end);
     return number.end;
   }
 
@@ -413,6 +570,19 @@ class _Reader {
     if (found == null) return null;
     _cut();
     _garmentsFound.add(found.target);
+    _garmentAt.add(i);
+    // Unknown words right before it say what kind it is.
+    for (
+      var k = i - 1;
+      k >= 0 &&
+          !_endsPhrase(k) &&
+          (_style.contains(k) ||
+              _loose.contains(k) ||
+              OrderSentence._ignored.contains(t[k]));
+      k--
+    ) {
+      if (_loose.contains(k)) _style.add(k);
+    }
     return found.end;
   }
 

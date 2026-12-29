@@ -116,7 +116,7 @@ abstract final class T {
     'కస్టమర్ పేరు చెప్పండి',
     "Say the customer's name",
     'ग्राहक का नाम बोलिए',
-    'வாடிக்கையாளர் பெயர் சொல்லுங்கள்',
+    'கஸ்டமர் பெயர் சொல்லுங்கள்',
   );
   static const sayAllAtOnce = Msg(
     'పేరు, కొలతలు, తేదీ అన్నీ ఒకేసారి కూడా చెప్పవచ్చు',
@@ -147,7 +147,7 @@ abstract final class T {
     'కొత్త కస్టమర్',
     'New customer',
     'नया ग्राहक',
-    'புதிய வாடிக்கையாளர்',
+    'புதிய கஸ்டமர்',
   );
   static const noMobile = Msg(
     'ఫోన్ నంబర్ లేదు',
@@ -786,7 +786,7 @@ abstract final class T {
     'కస్టమర్‌కి ఇచ్చాం',
     'Given to customer',
     'ग्राहक को दिया',
-    'கொடுத்துவிட்டோம்',
+    'கொடுத்தாச்சு',
   );
   static const statusLabel = Msg(
     'పని ఎంతవరకు వచ్చింది',
@@ -829,7 +829,7 @@ abstract final class T {
     'కస్టమర్లు',
     'Customers',
     'ग्राहक',
-    'வாடிக்கையாளர்கள்',
+    'கஸ்டமர்கள்',
   );
   static const deliveredList = Msg(
     'ఇచ్చేసిన ఆర్డర్లు',
@@ -1505,6 +1505,223 @@ abstract final class T {
     n == 1 ? '1 day late' : '$n days late',
     '$n दिन देर',
     '$n நாள் தாமதம்',
+  );
+
+  // Style, price from last time, and kinds of garment that are new.
+  static const styleLabel = Msg('మోడల్', 'Style', 'मॉडल', 'மாடல்');
+  static const noStyle = Msg('మామూలు', 'Ordinary', 'साधारण', 'சாதாரணம்');
+  static Msg askStyle(Msg garment) => Msg(
+    'ఏ మోడల్ ${garment.te}?',
+    'What style of ${garment.en}?',
+    'कौन सा मॉडल ${garment.hi}?',
+    'எந்த மாடல் ${garment.ta}?',
+  );
+  static const typeStyle = Msg(
+    'మోడల్ రాయండి',
+    'Type the style',
+    'मॉडल लिखिए',
+    'மாடலை எழுதுங்கள்',
+  );
+  static const styleExample = Msg(
+    'ఉదాహరణ: రౌండ్ నెక్, బోట్ నెక్, ప్రిన్సెస్ కట్.',
+    'For example: round neck, boat neck, princess cut.',
+    'जैसे: राउंड नेक, बोट नेक, प्रिंसेस कट।',
+    'உதாரணம்: ரவுண்ட் நெக், போட் நெக், பிரின்சஸ் கட்.',
+  );
+  static Msg askPriceOf(Msg title) => Msg(
+    '${title.te} ధర ఎంత?',
+    'What is the price of the ${title.en}?',
+    '${title.hi} का दाम कितना है?',
+    '${title.ta} விலை எவ்வளவு?',
+  );
+  static const lastPriceLabel = Msg(
+    'పోయినసారి ధర',
+    'Price last time',
+    'पिछली बार का दाम',
+    'போன தடவை விலை',
+  );
+  static const askSamePrice = Msg(
+    'ఈసారి కూడా ఇదే ధరా?',
+    'The same price this time?',
+    'इस बार भी यही दाम?',
+    'இந்த தடவையும் இதே விலையா?',
+  );
+  static const newPrice = Msg('కొత్త ధర', 'New price', 'नया दाम', 'புதிய விலை');
+  static const priceLater = Msg(
+    'ధర తర్వాత',
+    'Price later',
+    'दाम बाद में',
+    'விலை பிறகு',
+  );
+  static Msg isNewGarment(String word) => Msg(
+    '“$word” కొత్త రకమా?',
+    'Is “$word” a new kind of garment?',
+    'क्या “$word” नया कपड़ा है?',
+    '“$word” புதிய வகையா?',
+  );
+  static const yesNewGarment = Msg(
+    'అవును, కొత్త రకం',
+    'Yes, a new kind',
+    'हाँ, नया है',
+    'ஆமாம், புதிய வகை',
+  );
+  static const sayAgain = Msg(
+    'కాదు, మళ్ళీ చెప్తా',
+    'No, I will say it again',
+    'नहीं, फिर से बोलूँगा',
+    'இல்லை, மறுபடி சொல்கிறேன்',
+  );
+  static const itMeans = Msg(
+    'లేదా ఇది వీటిలో ఒకటా?',
+    'Or is it one of these?',
+    'या इनमें से कोई है?',
+    'அல்லது இவற்றில் ஒன்றா?',
+  );
+  static const newGarment = Msg(
+    'కొత్త రకం',
+    'New kind of garment',
+    'नया कपड़ा',
+    'புதிய வகை',
+  );
+  static const askNewGarment = Msg(
+    'కొత్త రకం పేరు చెప్పండి',
+    'Say the name of the new garment',
+    'नए कपड़े का नाम बताइए',
+    'புதிய வகையின் பெயரைச் சொல்லுங்கள்',
+  );
+  static Msg whichSizes(String garment) => Msg(
+    '$garment కి ఏ కొలతలు కావాలి?',
+    'Which sizes does the $garment need?',
+    '$garment के लिए कौन से नाप चाहिए?',
+    '$garment க்கு எந்த அளவுகள் வேண்டும்?',
+  );
+  static const saySizes = Msg(
+    'కొలతల పేర్లు చెప్పండి. అయ్యాక “అంతే” అనండి.',
+    'Say the names of the sizes. Then say “done”.',
+    'नापों के नाम बोलिए। फिर “बस” कहिए।',
+    'அளவுகளின் பெயர்களைச் சொல்லுங்கள். முடிந்ததும் “போதும்” சொல்லுங்கள்.',
+  );
+  static const moreSizes = Msg(
+    'ఇంకా ఏమైనా? లేకపోతే “అంతే” అనండి.',
+    'Any more? If not, say “done”.',
+    'और कुछ? नहीं तो “बस” कहिए।',
+    'வேறு ஏதாவது? இல்லையென்றால் “போதும்” சொல்லுங்கள்.',
+  );
+  static const pickOneSize = Msg(
+    'కనీసం ఒక కొలత కావాలి.',
+    'At least one size is needed.',
+    'कम से कम एक नाप चाहिए।',
+    'குறைந்தது ஒரு அளவு வேண்டும்.',
+  );
+  static const garmentHelp = Msg(
+    '“రౌండ్ నెక్ బ్లౌజ్” అని మోడల్ కూడా కలిపి చెప్పవచ్చు.',
+    'You can say the style too: “round neck blouse”.',
+    'मॉडल भी साथ बोल सकते हैं: “राउंड नेक ब्लाउज़”।',
+    'மாடலையும் சேர்த்து சொல்லலாம்: “ரவுண்ட் நெக் பிளவுஸ்”.',
+  );
+  static const hideGarment = Msg(
+    'ఈ రకం వాడను',
+    'I do not make this',
+    'यह कपड़ा नहीं सिलते',
+    'இந்த வகை தைப்பதில்லை',
+  );
+  static const showGarment = Msg(
+    'ఈ రకం మళ్ళీ వాడతా',
+    'I make this again',
+    'यह कपड़ा फिर सिलेंगे',
+    'இந்த வகையை மீண்டும் தைக்கிறேன்',
+  );
+
+  // The page where the app learns how one person says things.
+  static const teachMe = Msg(
+    'నా మాట నేర్చుకో',
+    'Learn my voice',
+    'मेरी आवाज़ सीखो',
+    'என் பேச்சைக் கற்றுக்கொள்',
+  );
+  static const teachMeHelp = Msg(
+    'చూపించిన మాటను మీరు మామూలుగా ఎలా అంటారో అలాగే చెప్పండి. ఫోన్‌కి ఎలా వినిపించిందో యాప్ గుర్తుంచుకుంటుంది.',
+    'Say each word the way you normally do. The app remembers how the phone hears you.',
+    'हर शब्द वैसे ही बोलिए जैसे रोज़ बोलते हैं। फ़ोन को जैसा सुनाई देता है, ऐप उसे याद रखता है।',
+    'ஒவ்வொரு வார்த்தையையும் வழக்கம்போல் சொல்லுங்கள். ஃபோனுக்கு எப்படிக் கேட்கிறதோ அதை ஆப் நினைவில் வைக்கும்.',
+  );
+  static Msg sayWord(Msg word) => Msg(
+    '“${word.te}” అని చెప్పండి',
+    'Say “${word.en}”',
+    '“${word.hi}” बोलिए',
+    '“${word.ta}” என்று சொல்லுங்கள்',
+  );
+  static const lessonSizes = Msg('కొలతలు', 'Sizes', 'नाप', 'அளவுகள்');
+  static const lessonGarments = Msg(
+    'బట్టల రకాలు',
+    'Garments',
+    'कपड़े',
+    'துணி வகைகள்',
+  );
+  static const lessonStyles = Msg('మోడళ్ళు', 'Styles', 'मॉडल', 'மாடல்கள்');
+  static const lessonNumbers = Msg(
+    'పావు, అర, ముప్పావు',
+    'Quarter, half and eighths',
+    'पाव, आधा, पौन',
+    'கால், அரை, முக்கால்',
+  );
+  static const lessonKnown = Msg(
+    'సరిగ్గా అర్థమైంది',
+    'Understood',
+    'ठीक समझा',
+    'சரியாகப் புரிந்தது',
+  );
+  static const lessonLearned = Msg(
+    'గుర్తుంచుకున్నాను',
+    'I will remember this',
+    'याद रखूँगा',
+    'நினைவில் வைத்துக்கொண்டேன்',
+  );
+  static Msg lessonTaken(Msg other) => Msg(
+    'నాకు “${other.te}” అని వినిపించింది. మళ్ళీ చెప్పండి.',
+    'I heard “${other.en}”. Please say it again.',
+    'मुझे “${other.hi}” सुनाई दिया। फिर से बोलिए।',
+    'எனக்கு “${other.ta}” என்று கேட்டது. மறுபடி சொல்லுங்கள்.',
+  );
+  static const lessonDone = Msg(
+    'అయిపోయింది. ధన్యవాదాలు!',
+    'All done. Thank you!',
+    'हो गया। धन्यवाद!',
+    'முடிந்தது. நன்றி!',
+  );
+  static Msg rememberThis(String word) => Msg(
+    '“$word” అని వినిపించింది. ఇలాగే గుర్తుంచుకోనా?',
+    'I heard “$word”. Shall I remember it?',
+    '“$word” सुनाई दिया। क्या इसे याद रखूँ?',
+    '“$word” என்று கேட்டது. இதை நினைவில் வைக்கவா?',
+  );
+  static const sayItAgain = Msg(
+    'మళ్ళీ చెప్తా',
+    'Say it again',
+    'फिर बोलूँगा',
+    'மறுபடி சொல்கிறேன்',
+  );
+  static Msg stepOf(int at, int all) =>
+      Msg('$all లో $at', '$at of $all', '$all में से $at', '$all இல் $at');
+  static const late = Msg('ఆలస్యం', 'Late', 'देर', 'தாமதம்');
+  static const readyShort = Msg('రెడీ', 'Ready', 'तैयार', 'ரெடி');
+  static const showAll = Msg(
+    'అన్ని ఆర్డర్లు చూపించు',
+    'Show all orders',
+    'सारे ऑर्डर दिखाओ',
+    'எல்லா ஆர்டர்களும்',
+  );
+  static const nothingHere = Msg(
+    'ఇక్కడ ఏమీ లేవు',
+    'Nothing here',
+    'यहाँ कुछ नहीं',
+    'இங்கே ஒன்றும் இல்லை',
+  );
+  static const heardLabel = Msg(
+    'వినిపించింది',
+    'Heard',
+    'सुनाई दिया',
+    'கேட்டது',
   );
 
   // Messages for the customer. The person always presses Send.

@@ -42,6 +42,7 @@ void main() {
       await tester.touch(tester.button(T.next));
       await tester.touch(find.text('బ్లౌజ్'));
       await tester.touch(tester.button(T.noneLeft));
+      await tester.touch(find.text(T.priceLater.te));
       await tester.touch(tester.button(T.yes));
       await tester.touch(find.textContaining('రేపు'));
       await tester.touch(tester.button(T.yes));

@@ -22,6 +22,12 @@ abstract interface class CatalogRepository {
   /// Swaps a field with the one above it.
   Future<void> moveFieldUp(Garment garment, MeasureField field);
   Future<void> addField(Garment garment, String name);
+
+  /// Adds a kind of garment with copies of [fields]. Its name is also the word
+  /// that means it.
+  Future<Garment> addGarment(String name, List<MeasureField> fields);
+  Future<void> renameGarment(String garmentId, String name, Lang lang);
+  Future<void> setGarmentActive(String garmentId, {required bool active});
 }
 
 abstract interface class DesignRepository {
@@ -121,6 +127,9 @@ abstract interface class OrderRepository {
   Future<void> addTranscripts(String orderId, List<Transcript> transcripts);
   Future<void> setDesignNote(String orderId, String note);
   Future<void> setPrice(String orderId, int rupees);
+
+  /// Style and price of every order that has one of them, the newest first.
+  Future<List<StyleUse>> styleUses();
 
   /// Replaces the advance recorded for the order.
   Future<void> setAdvance(String orderId, int rupees, CalendarDate paidOn);

@@ -90,6 +90,9 @@ class TailorButton extends StatelessWidget {
   /// Less room around the icon, for two buttons side by side.
   final bool narrow;
 
+  /// Icon and margins of a narrow button.
+  static const narrowExtra = 11.0 * 2 + 40 + 8;
+
   @override
   Widget build(BuildContext context) {
     final enabled = onPressed != null;

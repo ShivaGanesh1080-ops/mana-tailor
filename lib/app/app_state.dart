@@ -4,11 +4,14 @@ import 'package:flutter/widgets.dart';
 
 import '../config/app_config.dart';
 import '../core/calendar_date.dart';
+import '../core/eighths.dart';
 import '../core/voice/phrase_dictionary.dart';
 import '../core/voice/spoken.dart';
+import '../core/voice/styles.dart';
 import '../data/models.dart';
 import '../data/repositories/repositories.dart';
 import '../flow/date_change_controller.dart';
+import '../flow/lesson_controller.dart';
 import '../flow/morning_controller.dart';
 import '../flow/order_draft.dart';
 import '../flow/reminder_notes.dart';
@@ -333,8 +336,10 @@ class AppState extends ChangeNotifier {
     customers: customers,
     dictionary: dictionary,
     settings: settings,
+    catalog: catalog,
     garments: await catalog.garments(),
     words: await dictionary.words(),
+    styleUses: await orders.styleUses(),
     input: speechInput,
     output: speechOutput,
     listenReadiness: listen ?? ListenReadiness.notInstalled,
@@ -344,6 +349,51 @@ class AppState extends ChangeNotifier {
     dayLimit: dayLimit,
     resume: resume,
     onSaved: onSaved,
+  );
+
+  /// The words of one lesson on the "learn my voice" page.
+  Future<List<LessonWord>> lesson(WordKind kind) async {
+    final garments = await catalog.garments();
+    switch (kind) {
+      case WordKind.field:
+        final names = <String, Msg>{};
+        for (final f in garments.expand((g) => g.fields)) {
+          names[f.code] ??= f.names;
+        }
+        return [
+          for (final e in names.entries)
+            (kind: kind, target: e.key, name: e.value),
+        ];
+      case WordKind.garment:
+        return [
+          for (final g in garments) (kind: kind, target: g.code, name: g.names),
+        ];
+      case WordKind.style:
+        return [
+          for (final s in seedStyles)
+            (kind: kind, target: s.code, name: s.name),
+        ];
+      case WordKind.number:
+        return [
+          for (var e = 1; e < Eighths.perInch; e++)
+            (
+              kind: kind,
+              target: Eighths.format(e),
+              name: Msg.build((l) => Spoken(l, fractionStyle).measurement(e)),
+            ),
+        ];
+    }
+  }
+
+  Future<LessonController> newLesson(WordKind kind) async => LessonController(
+    words: await lesson(kind),
+    dictionary: dictionary,
+    known: await dictionary.words(),
+    input: speechInput,
+    output: speechOutput,
+    listenReadiness: listen ?? ListenReadiness.notInstalled,
+    lang: lang,
+    fractionStyle: fractionStyle,
   );
 
   /// Takes or picks a picture and stores it with the order. Returns its file

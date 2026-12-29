@@ -188,4 +188,44 @@ void main() {
     // Across the end of the year too.
     expect(notes.containsKey('2027-01-02'), isTrue);
   });
+
+  test('styles: kept, changed, removed, and the last price of each', () async {
+    OrderInput input(String? style, int? price) => OrderInput(
+      customerName: 'రమ',
+      garment: garments[0],
+      values: const {},
+      deliveryDate: today,
+      price: price,
+      styleName: style,
+    );
+    final id = await orders.create(input('రౌండ్ నెక్', 500), const []);
+    await orders.create(input('కుందన్', 900), const []);
+    await orders.create(input(null, 300), const []);
+    final uses = await orders.styleUses();
+    expect(uses.map((u) => (u.style, u.price)), [
+      (null, 300),
+      ('కుందన్', 900),
+      ('రౌండ్ నెక్', 500),
+    ]);
+    expect((await orders.details(id))!.summary.title.hi, 'राउंड नेक ब्लाउज़');
+    await orders.update(id, input('', 500), const []);
+    expect((await orders.details(id))!.summary.styleName ?? '', '');
+  });
+
+  test('a new garment: its own sizes, a new name, hidden', () async {
+    final catalog = SqliteCatalogRepository(app);
+    final fields = garments[0].fields.take(3).toList();
+    final g = await catalog.addGarment('లెహంగా', fields);
+    expect(g.fields.map((f) => f.code), fields.map((f) => f.code));
+    expect(
+      garments.expand((x) => x.fields).map((f) => f.id),
+      isNot(contains(g.fields.first.id)),
+    );
+    await catalog.renameGarment(g.id, 'Lehenga', Lang.en);
+    final named = (await catalog.garments()).last;
+    expect((named.name(Lang.te), named.name(Lang.en)), ('లెహంగా', 'Lehenga'));
+    await catalog.setGarmentActive(g.id, active: false);
+    expect(await catalog.garments(), hasLength(2));
+    expect((await catalog.allGarments()).last.active, isFalse);
+  });
 }

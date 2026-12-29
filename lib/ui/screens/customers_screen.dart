@@ -89,9 +89,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
               style: AppText.label.copyWith(fontSize: 26),
               decoration: InputDecoration(
                 border: InputBorder.none,
-                hintText: context.t(T.findCustomer),
-                hintMaxLines: 2,
-                hintStyle: AppText.body.copyWith(color: AppColors.inkSoft),
+                maintainHintSize: false,
+                hint: Words(
+                  context.t(T.findCustomer),
+                  style: AppText.body.copyWith(color: AppColors.inkSoft),
+                ),
                 icon: const Icon(
                   Icons.search_rounded,
                   size: 32,

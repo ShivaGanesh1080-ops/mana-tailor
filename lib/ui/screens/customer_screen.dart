@@ -133,13 +133,13 @@ class _CustomerScreenState extends State<CustomerScreen> {
                   greeting.status == OrderStatus.ready
                       ? T.readyMessage(
                           c.name,
-                          greeting.garment.names,
+                          greeting.title,
                           greeting.balance,
                           app.shopName,
                         )
                       : T.dateMessage(
                           c.name,
-                          greeting.garment.names,
+                          greeting.title,
                           greeting.deliveryDate,
                           app.shopName,
                           changed: false,
@@ -151,7 +151,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
             icon: Icons.content_copy_rounded,
             label:
                 '${context.t(T.sameMeasures)} – '
-                '${o.garment.name(context.lang)}',
+                '${context.t(o.title)}',
             onPressed: () => _newOrder(c, o),
           ),
         TailorButton(

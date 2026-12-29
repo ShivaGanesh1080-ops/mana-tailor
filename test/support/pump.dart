@@ -127,14 +127,17 @@ extension AppTester on WidgetTester {
 
   /// The home list only builds what is near the screen.
   Future<void> homeTop() async {
-    await drag(find.byType(ListView), const Offset(0, 6000));
+    for (var i = 0; i < 3; i++) {
+      await drag(find.byType(ListView), const Offset(0, 9000));
+      await pump(const Duration(milliseconds: 100));
+    }
     await wait();
   }
 
   /// Scrolls down the home list until [f] is built, then presses it.
   Future<void> touchOnHome(Finder f) async {
     await homeTop();
-    for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
+    for (var i = 0; i < 70 && f.evaluate().isEmpty; i++) {
       await drag(find.byType(ListView), const Offset(0, -200));
       await pump(const Duration(milliseconds: 100));
     }

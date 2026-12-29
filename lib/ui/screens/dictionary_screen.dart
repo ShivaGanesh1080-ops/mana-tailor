@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
+import '../../core/voice/styles.dart';
 import '../../core/voice/tokenizer.dart';
 import '../../data/models.dart';
 import '../../data/repositories/repositories.dart';
@@ -64,6 +65,19 @@ class _DictionaryScreenState extends State<DictionaryScreen> {
           ),
         for (final g in garments)
           (kind: WordKind.garment, code: g.code, name: g.names),
+        // Styles and numbers appear once a word was learned for them.
+        for (final (kind, target) in {
+          for (final w in words)
+            if (w.kind == WordKind.style || w.kind == WordKind.number)
+              (w.kind, w.target),
+        })
+          (
+            kind: kind,
+            code: target,
+            name: kind == WordKind.style
+                ? StyleBook.nameOf(target)
+                : Msg.same(target),
+          ),
       ];
     });
   }
@@ -243,9 +257,11 @@ class _WordsScreenState extends State<WordsScreen> {
             style: AppText.label.copyWith(fontSize: 28),
             decoration: InputDecoration(
               border: InputBorder.none,
-              hintText: context.t(T.typeWord),
-              hintMaxLines: 2,
-              hintStyle: AppText.body.copyWith(color: AppColors.inkSoft),
+              maintainHintSize: false,
+              hint: Words(
+                context.t(T.typeWord),
+                style: AppText.body.copyWith(color: AppColors.inkSoft),
+              ),
               icon: const Icon(
                 Icons.edit_rounded,
                 size: 30,

@@ -72,15 +72,22 @@ class _DateListScreenState extends State<DateListScreen> {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Words(
-                    d.weekdayName(lang),
-                    style: AppText.label.copyWith(
-                      color: d.weekday == 7 ? AppColors.overdue : AppColors.ink,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Words(
+                        d.weekdayName(lang),
+                        style: AppText.label.copyWith(
+                          color: d.weekday == 7
+                              ? AppColors.overdue
+                              : AppColors.ink,
+                        ),
+                      ),
+                      if (d == widget.today)
+                        Words(context.t(T.today), style: AppText.body),
+                    ],
                   ),
                 ),
-                if (d == widget.today)
-                  Words(context.t(T.today), style: AppText.body),
               ],
             ),
           ),

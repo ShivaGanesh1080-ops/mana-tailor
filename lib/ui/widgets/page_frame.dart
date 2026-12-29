@@ -119,16 +119,18 @@ class HeaderButton extends StatelessWidget {
     required this.icon,
     required this.label,
     required this.onPressed,
+    this.color = AppColors.maroon,
   });
   final IconData icon;
   final String label;
   final VoidCallback? onPressed;
+  final Color color;
 
   @override
   Widget build(BuildContext context) => TextButton.icon(
     onPressed: onPressed,
     style: TextButton.styleFrom(
-      foregroundColor: AppColors.maroon,
+      foregroundColor: color,
       minimumSize: const Size(Sizes.touch, Sizes.touch),
       padding: const EdgeInsets.symmetric(horizontal: 12),
       textStyle: AppText.label,

@@ -74,7 +74,7 @@ class MorningController extends Conversation {
     return _askCurrent(before: '$words.');
   }
 
-  String _name(OrderSummary o) => '${o.customer.name}, ${o.garment.name(lang)}';
+  String _name(OrderSummary o) => '${o.customer.name}, ${o.title.of(lang)}';
 
   Future<void> _askCurrent({String before = ''}) {
     unclearCount = 0;

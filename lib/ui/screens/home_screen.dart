@@ -7,6 +7,7 @@ import '../../config/app_config.dart';
 import '../../core/calendar_date.dart';
 import '../../data/models.dart';
 import '../../flow/order_draft.dart';
+import '../../l10n/msg.dart';
 import '../../l10n/texts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
@@ -27,6 +28,9 @@ import 'order_view_screen.dart';
 import 'settings_screen.dart';
 import 'voice_check_screen.dart';
 
+/// What one of the three tiles stands for.
+enum _Show { late, due, ready }
+
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -40,6 +44,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// The last status tapped here and what it was before, for Undo.
   ({OrderSummary before, OrderStatus now})? _changed;
+
+  /// Which orders are shown, or null for all.
+  _Show? _show;
 
   /// Another page is open, so the morning page must not appear on top.
   var _away = true;
@@ -146,6 +153,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final late = <OrderSummary>[];
     final due = <OrderSummary>[];
     final later = <CalendarDate, List<OrderSummary>>{};
+    final ready = [
+      for (final o in orders ?? const <OrderSummary>[])
+        if (o.status == OrderStatus.ready) o,
+    ];
     for (final o in orders ?? const <OrderSummary>[]) {
       if (o.deliveryDate.isBefore(today)) {
         late.add(o);
@@ -172,39 +183,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Words(
-                    context.t(AppConfig.appName),
-                    style: AppText.display.copyWith(fontSize: 34),
-                  ),
-                ),
-                HeaderButton(
-                  icon: Icons.settings_rounded,
-                  label: context.t(T.settings),
-                  onPressed: () => _open(const SettingsScreen()),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Center(
-              child: MicButton(
-                size: 180,
-                label: context.t(T.newOrder),
-                onPressed: () => _open(const OrderFlowScreen()),
-              ),
-            ),
-            const SizedBox(height: 8),
-            ExcludeSemantics(
-              child: Words(
-                context.t(T.newOrder),
-                textAlign: TextAlign.center,
-                style: AppText.display.copyWith(fontSize: 34),
-              ),
+            _Banner(
+              shop: app.shopName == AppConfig.appName.te
+                  ? context.t(AppConfig.appName)
+                  : app.shopName,
+              day: '${today.weekdayName(lang)}, ${today.dayMonth(lang)}',
+              onSettings: () => _open(const SettingsScreen()),
+              onNew: () => _open(const OrderFlowScreen()),
             ),
             const SizedBox(height: 14),
             ChoicePair(
@@ -257,7 +242,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     Words(
                       [
                         draft.name,
-                        ?draft.garment?.name(lang),
+                        ?draft.title?.of(lang),
                       ].where((s) => s.isNotEmpty).join(' – '),
                       style: AppText.label.copyWith(fontSize: 26),
                     ),
@@ -278,7 +263,35 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
               ),
             ],
-            if (orders != null) ...[
+            if (orders != null && orders.isNotEmpty) ...[
+              const SizedBox(height: 18),
+              _tiles(late.length, due.length, ready.length),
+            ],
+            if (_show case final show? when orders != null) ...[
+              _Section(
+                context.t(_tileLook(show).$2),
+                icon: _tileLook(show).$1,
+                color: _tileLook(show).$3,
+              ),
+              for (final o in switch (show) {
+                _Show.late => late,
+                _Show.due => due,
+                _Show.ready => ready,
+              })
+                card(o, showDate: true),
+              if (switch (show) {
+                _Show.late => late,
+                _Show.due => due,
+                _Show.ready => ready,
+              }.isEmpty)
+                Words(context.t(T.nothingHere), style: AppText.label),
+              const SizedBox(height: 10),
+              TailorButton(
+                icon: Icons.list_rounded,
+                label: context.t(T.showAll),
+                onPressed: () => setState(() => _show = null),
+              ),
+            ] else if (orders != null) ...[
               if (late.isNotEmpty) ...[
                 _Section(
                   '${context.t(T.overdue)}: ${late.length}',
@@ -336,6 +349,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  static (IconData, Msg, Color) _tileLook(_Show show) => switch (show) {
+    _Show.late => (Icons.warning_amber_rounded, T.late, AppColors.overdue),
+    _Show.due => (Icons.today_rounded, T.today, AppColors.maroon),
+    _Show.ready => (
+      Icons.check_circle_rounded,
+      T.readyShort,
+      AppColors.peacock,
+    ),
+  };
+
+  /// How many are late, for today, and waiting to be collected. A tap shows
+  /// only those.
+  Widget _tiles(int late, int due, int ready) {
+    final tiles = [
+      for (final (show, count) in [
+        (_Show.late, late),
+        (_Show.due, due),
+        (_Show.ready, ready),
+      ])
+        _CountTile(
+          look: _tileLook(show),
+          count: count,
+          selected: _show == show,
+          wide: PageFrame.isTight(context),
+          onTap: () => setState(() => _show = _show == show ? null : show),
+        ),
+    ];
+    if (PageFrame.isTight(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, t) in tiles.indexed) ...[
+            if (i > 0) const SizedBox(height: 10),
+            t,
+          ],
+        ],
+      );
+    }
+    return Row(
+      children: [
+        for (final (i, t) in tiles.indexed) ...[
+          if (i > 0) const SizedBox(width: 10),
+          Expanded(child: t),
+        ],
+      ],
+    );
+  }
+
   /// After a tap on a status: what was done, Undo, and telling the customer
   /// when it is ready.
   Widget? _undoBar() {
@@ -388,7 +449,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     message: context.t(
                       T.readyMessage(
                         o.customer.name,
-                        o.garment.names,
+                        o.title,
                         o.balance,
                         AppScope.of(context).shopName,
                       ),
@@ -429,4 +490,135 @@ class _Section extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// The shop's name and day, and the large microphone, on maroon cloth.
+class _Banner extends StatelessWidget {
+  const _Banner({
+    required this.shop,
+    required this.day,
+    required this.onSettings,
+    required this.onNew,
+  });
+  final String shop;
+  final String day;
+  final VoidCallback onSettings;
+  final VoidCallback onNew;
+
+  @override
+  Widget build(BuildContext context) {
+    final name = Semantics(
+      header: true,
+      child: Words(
+        shop,
+        style: AppText.display.copyWith(
+          fontSize: 29,
+          height: 1.4,
+          color: Colors.white,
+        ),
+      ),
+    );
+    final settings = HeaderButton(
+      icon: Icons.settings_rounded,
+      label: context.t(T.settings),
+      color: const Color(0xFFFFE3A8),
+      onPressed: onSettings,
+    );
+    return FabricCard(
+      color: AppColors.maroon,
+      thread: AppColors.marigold,
+      padding: const EdgeInsets.fromLTRB(18, 12, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [name, settings],
+          ),
+          Words(
+            day,
+            style: AppText.label.copyWith(color: const Color(0xFFFFE3A8)),
+          ),
+          const SizedBox(height: 14),
+          Center(
+            child: MicButton(
+              size: 164,
+              label: context.t(T.newOrder),
+              color: AppColors.marigoldDeep,
+              onPressed: onNew,
+            ),
+          ),
+          const SizedBox(height: 6),
+          ExcludeSemantics(
+            child: Words(
+              context.t(T.newOrder),
+              textAlign: TextAlign.center,
+              style: AppText.display.copyWith(
+                fontSize: 34,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CountTile extends StatelessWidget {
+  const _CountTile({
+    required this.look,
+    required this.count,
+    required this.selected,
+    required this.wide,
+    required this.onTap,
+  });
+  final (IconData, Msg, Color) look;
+  final int count;
+  final bool selected;
+
+  /// The whole width of the page, for very large letters.
+  final bool wide;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, label, accent) = look;
+    final color = selected ? Colors.white : accent;
+    final number = Words(
+      '$count',
+      style: AppText.number.copyWith(color: color, height: 1.1),
+    );
+    final name = Words(
+      context.t(label),
+      style: AppText.label.copyWith(color: color, height: 1.35),
+      textAlign: wide ? TextAlign.start : TextAlign.center,
+    );
+    return Semantics(
+      selected: selected,
+      child: FabricCard(
+        color: selected ? accent : AppColors.cloth,
+        thread: selected ? AppColors.marigold : accent,
+        padding: EdgeInsets.symmetric(horizontal: wide ? 18 : 10, vertical: 12),
+        onTap: onTap,
+        child: wide
+            ? Row(
+                children: [
+                  Icon(icon, color: color, size: 32),
+                  const SizedBox(width: 12),
+                  Expanded(child: name),
+                  number,
+                ],
+              )
+            : Column(
+                children: [
+                  Icon(icon, color: color, size: 30),
+                  number,
+                  name,
+                ],
+              ),
+      ),
+    );
+  }
 }

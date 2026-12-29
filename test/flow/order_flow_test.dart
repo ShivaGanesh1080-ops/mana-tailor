@@ -35,6 +35,8 @@ void main() {
       customers: h.app.customers,
       dictionary: h.app.dictionary,
       settings: h.app.settings,
+      catalog: h.app.catalog,
+      styleUses: await h.app.orders.styleUses(),
       garments: await h.app.catalog.garments(),
       words: await h.app.dictionary.words(),
       input: h.input,
@@ -60,6 +62,7 @@ void main() {
     await say('లక్ష్మి');
     await say('బ్లౌజ్');
     await say(measures);
+    if (flow.step == OrderStep.price) await say('వద్దు');
   }
 
   MeasureField field(String code) => flow.draft.garment!.field(code)!;
@@ -112,6 +115,7 @@ void main() {
       'లక్ష్మి',
       'బ్లౌజ్',
       allBlouse,
+      'వద్దు',
       'సరే',
       '3 రోజులు',
       'సరే',
@@ -222,6 +226,7 @@ void main() {
     expect(flow.rangeQuestion!.field.code, 'waist');
     flow.confirmRange();
     await settle();
+    await say('వద్దు');
     expect(flow.step, OrderStep.review);
     await say('సరే');
     await say('రేపు');
@@ -277,6 +282,9 @@ void main() {
     await settle();
     flow.skipMissing();
     await settle();
+    expect(flow.step, OrderStep.price);
+    flow.skipExtra();
+    await settle();
     expect(h.output.spoken.last, contains('ఇవ్వని కొలతలు'));
     flow.approve();
     await settle();
@@ -319,6 +327,7 @@ void main() {
     expect(flow.draft.customer, isNotNull);
     await say('బ్లౌజ్');
     await say(allBlouse);
+    await say('వద్దు');
     await say('సరే');
     await say('రేపు');
     await say('సరే');
@@ -572,7 +581,10 @@ void main() {
       await say('సతి నడుము 28 చాతీ 36 కన్ఫర్మ్');
       expect(flow.step, OrderStep.garment);
       await say('బ్లౌజ్');
+      expect(flow.step, OrderStep.price);
+      await say('450');
       expect(flow.step, OrderStep.review);
+      expect(flow.draft.price, 450);
       expect(flow.draft.values.length, 2);
       await say('సరే');
       expect(flow.step, OrderStep.delivery);
@@ -583,7 +595,7 @@ void main() {
     });
 
     test('a weekday is chosen after the yes', () async {
-      await say('సతి బ్లౌజ్ నడుము 28 సోమవారం కన్ఫర్మ్');
+      await say('సతి బ్లౌజ్ నడుము 28 ధర 500 సోమవారం కన్ఫర్మ్');
       expect(h.output.spoken.last, contains('లేదా సోమవారం, 4 జనవరి 2027'));
       await say('సరే');
       expect(flow.dateOptions.length, 2);
@@ -592,7 +604,7 @@ void main() {
     });
 
     test('unusual and unknown parts still need a finger', () async {
-      await say('సతి బ్లౌజ్ నడుము 90 చతి 36 రేపు కన్ఫర్మ్');
+      await say('సతి బ్లౌజ్ నడుము 90 చతి 36 ధర 500 రేపు కన్ఫర్మ్');
       expect(flow.rangeQuestion?.field.code, 'waist');
       await flow.confirmRange();
       await settle();
@@ -605,7 +617,7 @@ void main() {
     });
 
     test('an unclear phone is said to be unclear', () async {
-      await say('సతి బ్లౌజ్ నడుము 28 ఫోన్ 98480 కన్ఫర్మ్');
+      await say('సతి బ్లౌజ్ నడుము 28 ధర 500 ఫోన్ 98480 కన్ఫర్మ్');
       expect(h.output.spoken.last, startsWith('ఫోన్ నంబర్ సరిగ్గా'));
       expect(flow.mobile, isNull);
     });

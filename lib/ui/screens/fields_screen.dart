@@ -54,6 +54,21 @@ class _FieldsScreenState extends State<FieldsScreen> {
     if (mounted) await _load();
   }
 
+  Future<void> _rename(Garment g) async {
+    final app = AppScope.read(context);
+    final name = await _open<String>(
+      TextEntryScreen(title: T.changeName, initial: g.name(app.lang)),
+    );
+    if (name == null) return;
+    await app.catalog.renameGarment(g.id, name, app.lang);
+    if (mounted) await _load();
+  }
+
+  Future<void> _setActive(Garment g, bool active) async {
+    await AppScope.read(context).catalog.setGarmentActive(g.id, active: active);
+    if (mounted) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final lang = context.lang;
@@ -63,6 +78,21 @@ class _FieldsScreenState extends State<FieldsScreen> {
         Heading(context.t(T.editFields)),
         for (final g in _garments) ...[
           Heading(g.name(lang)),
+          TailorButton(
+            icon: Icons.edit_rounded,
+            label: context.t(T.changeName),
+            look: ButtonLook.plain,
+            onPressed: () => _rename(g),
+          ),
+          if (!g.active || _garments.where((x) => x.active).length > 1)
+            TailorButton(
+              icon: g.active
+                  ? Icons.visibility_off_rounded
+                  : Icons.visibility_rounded,
+              label: context.t(g.active ? T.hideGarment : T.showGarment),
+              look: ButtonLook.plain,
+              onPressed: () => _setActive(g, !g.active),
+            ),
           for (final f in g.fields)
             FabricCard(
               key: ValueKey(f.id),

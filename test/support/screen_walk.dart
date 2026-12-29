@@ -4,6 +4,7 @@ import 'package:mana_tailor/l10n/msg.dart';
 import 'package:mana_tailor/l10n/texts.dart';
 import 'package:mana_tailor/ui/theme/app_theme.dart';
 import 'package:mana_tailor/ui/widgets/buttons.dart';
+import 'package:mana_tailor/ui/widgets/cloth_chip.dart';
 import 'package:mana_tailor/ui/widgets/fabric.dart';
 import 'package:mana_tailor/ui/widgets/measure_label.dart';
 import 'package:mana_tailor/ui/widgets/page_frame.dart';
@@ -103,8 +104,28 @@ void checkEase(WidgetTester tester) {
       lessThanOrEqualTo(width + 0.5),
       reason: w.text.toPlainText(),
     );
+    if (isIcon || w.softWrap == false) continue;
+    for (final word in w.text.toPlainText().split(RegExp(r'\s+'))) {
+      final painter = TextPainter(
+        text: TextSpan(text: word, style: w.text.style),
+        textDirection: TextDirection.ltr,
+        textScaler: w.textScaler,
+      )..layout();
+      expect(
+        painter.width,
+        lessThanOrEqualTo(e.size!.width + 1),
+        reason: 'broken word "$word" of "${w.text.toPlainText()}"',
+      );
+      painter.dispose();
+    }
   }
-  for (final type in [TailorButton, MicButton, HeaderButton, MeasureLabel]) {
+  for (final type in [
+    TailorButton,
+    MicButton,
+    HeaderButton,
+    MeasureLabel,
+    ClothChip,
+  ]) {
     for (final e in find.byType(type).evaluate()) {
       final s = e.size!;
       expect(
@@ -167,6 +188,8 @@ void screenWalk(Device device, [Lang lang = Lang.te]) {
       await tester.hear(h, w.mostMeasures);
       await look('09_measure_filled');
       await tester.hear(h, '8');
+      await look('09b_first_price');
+      await tester.touch(find.text(T.priceLater.of(lang)));
       await look('10_review');
       await tester.hear(h, w.no);
       await look('11_correct');
@@ -219,6 +242,8 @@ void screenWalk(Device device, [Lang lang = Lang.te]) {
 
       await tester.touch(find.byIcon(Icons.settings_rounded));
       await look('27_settings');
+      await tester.touch(tester.button(T.teachMe));
+      await look('27b_lessons');
       await tester.touch(tester.button(T.teachWords));
       await look('28_dictionary');
       await tester.touch(find.byType(FabricCard).first);
@@ -226,6 +251,7 @@ void screenWalk(Device device, [Lang lang = Lang.te]) {
       await tester.touch(tester.button(T.deleteWord).first);
       await look('30_dialog');
       await tester.touch(tester.button(T.keep));
+      await tester.goBack();
       await tester.goBack();
       await tester.goBack();
       // Another language changes the screen, the mic and the voice at once.

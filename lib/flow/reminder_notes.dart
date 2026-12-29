@@ -14,7 +14,7 @@ Map<String, DayNote> reminderNotes(
   Lang lang, {
   CalendarDate? backupDue,
 }) {
-  String line(OrderSummary o) => '${o.customer.name} – ${o.garment.name(lang)}';
+  String line(OrderSummary o) => '${o.customer.name} – ${o.title.of(lang)}';
   final notes = <String, DayNote>{};
   for (var i = 0; i < AppConfig.reminderDays; i++) {
     final day = today.addDays(i);

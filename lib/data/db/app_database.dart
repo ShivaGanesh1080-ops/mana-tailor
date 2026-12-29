@@ -40,12 +40,14 @@ class AppDatabase {
           final batch = db.batch();
           schemaV1.forEach(batch.execute);
           schemaV2.forEach(batch.execute);
+          schemaV3.forEach(batch.execute);
           _seed(batch, now().toUtc().toIso8601String());
           await batch.commit(noResult: true);
         },
         onUpgrade: (db, from, to) async {
           final batch = db.batch();
           if (from < 2) schemaV2.forEach(batch.execute);
+          if (from < 3) schemaV3.forEach(batch.execute);
           await batch.commit(noResult: true);
         },
       ),

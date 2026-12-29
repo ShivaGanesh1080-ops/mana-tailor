@@ -18,6 +18,14 @@ class Words extends StatelessWidget {
   /// No text on any page gets less room than this.
   static const _alwaysFits = 60.0;
 
+  /// Whether every word of [text] fits [width] at the smallest letters used.
+  static bool fits(BuildContext context, String text, double width) {
+    final style = DefaultTextStyle.of(context).style
+        .merge(AppText.label)
+        .copyWith(fontSize: Sizes.body);
+    return _widestWord(text, style, 1) <= width * .95;
+  }
+
   static double _widestWord(String text, TextStyle style, double scale) {
     final key = (
       text,

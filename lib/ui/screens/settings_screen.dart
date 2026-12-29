@@ -7,8 +7,8 @@ import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
 import '../widgets/page_frame.dart';
 import 'backup_screen.dart';
-import 'dictionary_screen.dart';
 import 'fields_screen.dart';
+import 'lesson_screen.dart';
 import 'preference_screens.dart';
 import 'text_entry_screen.dart';
 import 'voice_check_screen.dart';
@@ -40,6 +40,11 @@ class SettingsScreen extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 10),
+        TailorButton(
+          icon: Icons.record_voice_over_rounded,
+          label: context.t(T.teachMe),
+          onPressed: () => open(const LessonsScreen()),
+        ),
         TailorButton(
           icon: Icons.alarm_rounded,
           label: context.t(T.reminder),
@@ -87,12 +92,6 @@ class SettingsScreen extends StatelessWidget {
           label: context.t(T.editFields),
           look: ButtonLook.plain,
           onPressed: () => open(const FieldsScreen()),
-        ),
-        TailorButton(
-          icon: Icons.record_voice_over_rounded,
-          label: context.t(T.teachWords),
-          look: ButtonLook.plain,
-          onPressed: () => open(const DictionaryScreen()),
         ),
         TailorButton(
           icon: Icons.mic_rounded,

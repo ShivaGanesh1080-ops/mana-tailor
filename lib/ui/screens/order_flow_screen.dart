@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../app/app_state.dart';
 import '../../core/calendar_date.dart';
 import '../../core/rupees.dart';
+import '../../core/voice/styles.dart';
 import '../../data/models.dart';
 import '../../flow/order_draft.dart';
 import '../../flow/order_flow_controller.dart';
 import '../../l10n/texts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/buttons.dart';
+import '../widgets/cloth_chip.dart';
 import '../widgets/fabric.dart';
 import '../widgets/garment_glyph.dart';
 import '../widgets/inch_text.dart';
@@ -19,6 +21,7 @@ import '../widgets/keypad.dart';
 import '../widgets/knot.dart';
 import '../widgets/measure_label.dart';
 import '../widgets/page_frame.dart';
+import '../widgets/stitch_progress.dart';
 import '../widgets/talk_frame.dart';
 import 'date_list_screen.dart';
 import 'designs_screen.dart';
@@ -74,7 +77,11 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     if (flow.step != _shownStep) {
       _shownStep = flow.step;
       _digits = '';
-      _text.text = flow.step == OrderStep.name ? flow.draft.name : '';
+      _text.text = switch (flow.step) {
+        OrderStep.name => flow.draft.name,
+        OrderStep.style => flow.draft.styleName ?? '',
+        _ => '',
+      };
     }
   }
 
@@ -172,6 +179,9 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
       OrderStep.name => _namePage(context, flow),
       OrderStep.customerMatch => _matchPage(context, flow),
       OrderStep.garment => _garmentPage(context, flow),
+      OrderStep.newGarment => _newGarmentPage(context, flow),
+      OrderStep.newSizes => _sizesPage(context, flow),
+      OrderStep.style => _stylePage(context, flow),
       OrderStep.reuse => _reusePage(context, flow),
       OrderStep.measure => _measurePage(context, flow),
       OrderStep.review || OrderStep.correct => _reviewPage(context, flow),
@@ -196,16 +206,46 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     String? title,
   }) {
     return TalkFrame(
-      key: ValueKey((flow.step, flow.rangeQuestion, flow.unknownWord)),
+      key: ValueKey((
+        flow.step,
+        flow.rangeQuestion,
+        flow.unknownWord,
+        flow.newGarment,
+        flow.suggestedPrice,
+      )),
       talk: flow,
       onBack: _back,
       headerAction: headerAction,
       title: title,
       mic: mic,
       largeMic: largeMic,
+      top: _progress(flow),
       body: body,
       actions: actions,
     );
+  }
+
+  static const _stages = [
+    Icons.person_rounded,
+    Icons.checkroom_rounded,
+    Icons.straighten_rounded,
+    Icons.currency_rupee_rounded,
+    Icons.checklist_rounded,
+    Icons.event_rounded,
+  ];
+
+  /// Where in the order we are, until it is saved.
+  Widget? _progress(OrderFlowController flow) {
+    if (flow.isSaved || PageFrame.isTight(context)) return null;
+    final at = switch (flow.step) {
+      OrderStep.name || OrderStep.customerMatch => 0,
+      OrderStep.garment || OrderStep.newGarment || OrderStep.newSizes => 1,
+      OrderStep.reuse || OrderStep.measure => 2,
+      OrderStep.price when flow.draft.deliveryDate == null => 3,
+      OrderStep.delivery => 5,
+      _ => 4,
+    };
+    return StitchProgress(icons: _stages, at: at);
   }
 
   Widget _yesNo(
@@ -224,31 +264,33 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     onPressed: flow.skipExtra,
   );
 
-  Widget _field(String hint, OrderFlowController flow, {int lines = 1}) =>
-      FabricCard(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        child: TextField(
-          controller: _text,
-          onTap: flow.quiet,
-          minLines: lines,
-          maxLines: lines == 1 ? 1 : 5,
-          textCapitalization: TextCapitalization.words,
-          textInputAction: lines == 1 ? TextInputAction.done : null,
-          onSubmitted: lines == 1 ? flow.submitName : null,
-          style: AppText.label.copyWith(fontSize: 28),
-          decoration: InputDecoration(
-            border: InputBorder.none,
-            hintText: hint,
-            hintMaxLines: 2,
-            hintStyle: AppText.body.copyWith(color: AppColors.inkSoft),
-            icon: const Icon(
-              Icons.edit_rounded,
-              size: 30,
-              color: AppColors.maroon,
-            ),
-          ),
+  Widget _field(
+    String hint,
+    OrderFlowController flow, {
+    int lines = 1,
+    ValueChanged<String>? onSubmitted,
+  }) => FabricCard(
+    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+    child: TextField(
+      controller: _text,
+      onTap: flow.quiet,
+      minLines: lines,
+      maxLines: lines == 1 ? 1 : 5,
+      textCapitalization: TextCapitalization.words,
+      textInputAction: lines == 1 ? TextInputAction.done : null,
+      onSubmitted: lines == 1 ? onSubmitted ?? flow.submitName : null,
+      style: AppText.label.copyWith(fontSize: 28),
+      decoration: InputDecoration(
+        border: InputBorder.none,
+        maintainHintSize: false,
+        hint: Words(
+          hint,
+          style: AppText.body.copyWith(color: AppColors.inkSoft),
         ),
-      );
+        icon: const Icon(Icons.edit_rounded, size: 30, color: AppColors.maroon),
+      ),
+    ),
+  );
 
   // ---------------------------------------------------------------- steps
 
@@ -326,6 +368,10 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
   Widget _garmentPage(BuildContext context, OrderFlowController flow) => _frame(
     flow,
     body: [
+      Words(
+        context.t(T.garmentHelp),
+        style: AppText.body.copyWith(color: AppColors.inkSoft),
+      ),
       for (final g in flow.garments)
         FabricCard(
           onTap: () => flow.chooseGarment(g),
@@ -339,7 +385,186 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
             ],
           ),
         ),
+      TailorButton(
+        icon: Icons.add_rounded,
+        label: context.t(T.newGarment),
+        look: ButtonLook.plain,
+        onPressed: () {
+          _text.clear();
+          flow.askNewGarment('');
+        },
+      ),
     ],
+  );
+
+  /// Something was said that is no garment yet: a new kind, another word for
+  /// one of ours, or misheard.
+  Widget _newGarmentPage(BuildContext context, OrderFlowController flow) {
+    final name = flow.newGarment ?? '';
+    if (name.isEmpty) {
+      return _frame(
+        flow,
+        body: [
+          _field(
+            context.t(T.newGarment),
+            flow,
+            onSubmitted: flow.askNewGarment,
+          ),
+        ],
+        actions: [
+          TailorButton(
+            icon: Icons.arrow_forward_rounded,
+            label: context.t(T.next),
+            look: ButtonLook.primary,
+            onPressed: () => flow.askNewGarment(_text.text),
+          ),
+        ],
+      );
+    }
+    return _frame(
+      flow,
+      body: [
+        FabricCard(
+          child: Row(
+            children: [
+              const GarmentGlyph(code: '', size: 64),
+              const SizedBox(width: 14),
+              Expanded(child: Words(name, style: AppText.display)),
+            ],
+          ),
+        ),
+        TailorButton(
+          icon: Icons.replay_rounded,
+          label: context.t(T.sayAgain),
+          onPressed: flow.sayGarmentAgain,
+        ),
+        Words(context.t(T.itMeans), style: AppText.label),
+        for (final g in flow.garments)
+          TailorButton(
+            icon: Icons.checkroom_rounded,
+            label: g.name(context.lang),
+            look: ButtonLook.plain,
+            onPressed: () => flow.teachGarment(g),
+          ),
+      ],
+      actions: [
+        TailorButton(
+          icon: Icons.check_rounded,
+          label: context.t(T.yesNewGarment),
+          look: ButtonLook.primary,
+          onPressed: flow.acceptNewGarment,
+        ),
+      ],
+    );
+  }
+
+  Widget _sizesPage(BuildContext context, OrderFlowController flow) => _frame(
+    flow,
+    body: [
+      Words(
+        context.t(T.saySizes),
+        style: AppText.body.copyWith(color: AppColors.inkSoft),
+      ),
+      Wrap(
+        spacing: 10,
+        runSpacing: 12,
+        children: [
+          for (final f in flow.knownSizes)
+            ClothChip(
+              label: f.name(context.lang),
+              selected: flow.chosenSizes.contains(f.code),
+              onTap: () => flow.toggleSize(f),
+            ),
+        ],
+      ),
+    ],
+    actions: [
+      TailorButton(
+        icon: Icons.arrow_forward_rounded,
+        label: flow.chosenSizes.isEmpty
+            ? context.t(T.next)
+            : '${context.t(T.next)} (${flow.chosenSizes.length})',
+        look: ButtonLook.primary,
+        onPressed: flow.chosenSizes.isEmpty || flow.saving
+            ? null
+            : flow.sizesChosen,
+      ),
+    ],
+  );
+
+  Widget _stylePage(BuildContext context, OrderFlowController flow) => _frame(
+    flow,
+    body: [
+      _field(
+        context.t(T.typeStyle),
+        flow,
+        onSubmitted: (text) => flow.submitStyle(text),
+      ),
+      Wrap(
+        spacing: 10,
+        runSpacing: 12,
+        children: [
+          ClothChip(
+            label: context.t(T.noStyle),
+            icon: Icons.block_rounded,
+            onTap: () => flow.submitStyle(''),
+          ),
+          for (final s in flow.styleChoices)
+            ClothChip(
+              label: s,
+              selected: s == flow.draft.styleName,
+              onTap: () => flow.submitStyle(s),
+            ),
+        ],
+      ),
+    ],
+    actions: [
+      TailorButton(
+        icon: Icons.check_rounded,
+        label: context.t(T.save),
+        look: ButtonLook.primary,
+        onPressed: () => flow.submitStyle(_text.text),
+      ),
+    ],
+  );
+
+  /// Last time's price for the same style, to accept or to replace.
+  Widget _samePricePage(BuildContext context, OrderFlowController flow) =>
+      _frame(
+        flow,
+        headerAction: _laterAction(flow),
+        body: [
+          FabricCard(
+            child: Column(
+              children: [
+                Words(
+                  context.t(flow.draft.title!),
+                  style: AppText.display,
+                  textAlign: TextAlign.center,
+                ),
+                Words(context.t(T.lastPriceLabel), style: AppText.body),
+                Words(
+                  Rupees.format(flow.suggestedPrice!),
+                  style: AppText.number.copyWith(fontSize: 56),
+                ),
+              ],
+            ),
+          ),
+        ],
+        actions: [
+          ChoicePair.yesNo(
+            context,
+            onYes: () => flow.submitRupees(flow.suggestedPrice!),
+            onNo: flow.otherPrice,
+            no: context.t(T.newPrice),
+          ),
+        ],
+      );
+
+  Widget _laterAction(OrderFlowController flow) => HeaderButton(
+    icon: Icons.schedule_rounded,
+    label: context.t(T.priceLater),
+    onPressed: flow.skipExtra,
   );
 
   List<Widget> _measureLabels(OrderFlowController flow) => [
@@ -500,6 +725,24 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
           value: draft.garment!.name(lang),
           onTap: flow.correctGarment,
         ),
+        InfoLabel(
+          icon: Icons.auto_awesome_rounded,
+          label: context.t(T.styleLabel),
+          value: switch (draft.styleName ?? '') {
+            '' => context.t(T.noStyle),
+            final s => StyleBook.show(s, lang),
+          },
+          onTap: flow.correctStyle,
+        ),
+        InfoLabel(
+          icon: Icons.sell_rounded,
+          label: context.t(T.priceLabel),
+          value: switch (draft.price) {
+            final p? => Rupees.format(p),
+            null => context.t(T.setPrice),
+          },
+          onTap: flow.correctPrice,
+        ),
         if (draft.deliveryDate != null || draft.dateChoices.isNotEmpty)
           InfoLabel(
             icon: Icons.event_rounded,
@@ -516,13 +759,6 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
             label: context.t(T.mobileLabel),
             value: spacedMobile(m),
             onTap: flow.correctMobile,
-          ),
-        if (draft.price case final p?)
-          InfoLabel(
-            icon: Icons.sell_rounded,
-            label: context.t(T.priceLabel),
-            value: Rupees.format(p),
-            onTap: flow.correctPrice,
           ),
         if (draft.advance case final a?)
           InfoLabel(
@@ -662,6 +898,14 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
         ),
       ),
       InfoLabel(
+        icon: Icons.checkroom_rounded,
+        label: flow.draft.name,
+        value: [
+          context.t(flow.draft.title!),
+          if (flow.price case final p?) Rupees.format(p),
+        ].join(' – '),
+      ),
+      InfoLabel(
         icon: Icons.event_available_rounded,
         label: context.t(T.delivery),
         value: flow.draft.deliveryDate!.full(context.lang),
@@ -795,11 +1039,14 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
   Widget _moneyPage(BuildContext context, OrderFlowController flow) {
     final pending = flow.pendingRupees;
     if (pending != null) return _pendingPage(flow, Rupees.format(pending));
+    if (flow.suggestedPrice != null) return _samePricePage(context, flow);
     final amount = int.tryParse(_digits);
     final price = flow.price;
     return _frame(
       flow,
-      headerAction: _skipAction(flow),
+      headerAction: flow.step == OrderStep.price && !flow.isSaved
+          ? _laterAction(flow)
+          : _skipAction(flow),
       mic: _digits.isEmpty,
       body: [
         _bigEntry(amount == null ? '₹' : Rupees.format(amount)),

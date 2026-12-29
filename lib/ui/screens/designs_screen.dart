@@ -289,9 +289,11 @@ class _DesignEditScreenState extends State<DesignEditScreen> {
             textCapitalization: TextCapitalization.words,
             decoration: InputDecoration(
               border: InputBorder.none,
-              hintText: context.t(T.designName),
-              hintMaxLines: 2,
-              hintStyle: AppText.body.copyWith(color: AppColors.inkSoft),
+              maintainHintSize: false,
+              hint: Words(
+                context.t(T.designName),
+                style: AppText.body.copyWith(color: AppColors.inkSoft),
+              ),
               icon: const Icon(
                 Icons.edit_rounded,
                 size: 30,

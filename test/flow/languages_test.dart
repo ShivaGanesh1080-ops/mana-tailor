@@ -66,7 +66,10 @@ void main() {
       await say(w.mostMeasures);
       expect(flow.prompt.of(lang), contains(flow.asking!.name(lang)));
       await say('8');
+      expect(flow.step, OrderStep.price);
+      await say('500');
       expect(flow.step, OrderStep.review);
+      expect(flow.draft.price, 500);
       expect(h.output.spoken.last, contains(chest[lang]));
       expect(h.output.spoken.last, contains(T.askConfirm.of(lang)));
 

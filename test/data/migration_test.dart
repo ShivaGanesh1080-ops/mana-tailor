@@ -104,4 +104,58 @@ void main() {
     addTearDown(fresh.close);
     expect(await shape(app.db), await shape(fresh.db));
   });
+
+  test(
+    'a phone with version 2.0 keeps its words and learns new kinds',
+    () async {
+      sqfliteFfiInit();
+      final dir = Directory.systemTemp.createTempSync('v2');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final path = '${dir.path}/tailor.db';
+      const at = '2026-12-01T00:00:00.000Z';
+      final old = await databaseFactoryFfiNoIsolate.openDatabase(
+        path,
+        options: OpenDatabaseOptions(
+          version: 2,
+          onCreate: (db, _) async {
+            for (final sql in [...schemaV1, ...schemaV2]) {
+              await db.execute(sql);
+            }
+          },
+        ),
+      );
+      Future<void> add(String table, Map<String, Object?> row) => old.insert(
+        table,
+        {'shop_id': 'shop', 'created_at': at, 'updated_at': at, ...row},
+      );
+      await add('shops', {'id': 'shop', 'name': 'మన టైలర్'});
+      await add('dictionary_words', {
+        'id': 'w',
+        'kind': 'field',
+        'target': 'chest',
+        'spoken': 'చతి',
+        'spoken_key': 'చతి',
+        'verified': 1,
+      });
+      final before = await old.query('dictionary_words');
+      await old.close();
+
+      final app = await AppDatabase.open(
+        factory: databaseFactoryFfiNoIsolate,
+        path: path,
+      );
+      addTearDown(app.close);
+      expect(await app.db.query('dictionary_words'), before);
+      final words = SqliteDictionaryRepository(app);
+      expect(
+        await words.teach(
+          kind: WordKind.style,
+          target: 'round_neck',
+          spoken: 'రౌండు నెట్',
+        ),
+        isNull,
+      );
+      expect(await words.words(), hasLength(2));
+    },
+  );
 }
