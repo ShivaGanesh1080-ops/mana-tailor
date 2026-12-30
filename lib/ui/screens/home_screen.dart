@@ -478,6 +478,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 ),
                 if (change.now == OrderStatus.ready)
                   ContactButtons(
+                    openNow: true,
+                    onMobile: (_) => unawaited(_reload()),
+                    payRupees: o.balance,
                     customer: o.customer,
                     message: context.t(
                       T.readyMessage(
@@ -485,6 +488,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                         o.title,
                         o.balance,
                         AppScope.of(context).shopName,
+                        upi: AppScope.of(context).upiId,
                       ),
                     ),
                   ),

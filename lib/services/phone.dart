@@ -8,6 +8,9 @@ abstract interface class PhoneLinks {
   /// ten digits.
   Future<bool> call(String mobile);
   Future<bool> whatsApp(String mobile, String text);
+
+  /// A picture with [text] under it.
+  Future<bool> whatsAppPicture(String mobile, String text, String path);
   Future<bool> sms(String mobile, String text);
 }
 
@@ -36,6 +39,14 @@ class AndroidPhone implements PhoneLinks {
     'number': international(mobile).substring(1),
     'text': text,
   });
+
+  @override
+  Future<bool> whatsAppPicture(String mobile, String text, String path) =>
+      _open('whatsAppPicture', {
+        'number': international(mobile).substring(1),
+        'text': text,
+        'path': path,
+      });
 
   @override
   Future<bool> sms(String mobile, String text) =>

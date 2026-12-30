@@ -36,6 +36,9 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
   OrderDetails? _details;
   late final SpeechOutput _voice;
 
+  /// Marked ready a moment ago: the customer is told at once.
+  var _tellNow = false;
+
   @override
   void initState() {
     super.initState();
@@ -57,7 +60,9 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
   }
 
   Future<void> _setStatus(OrderStatus status) async {
+    unawaited(_voice.stop());
     await AppScope.read(context).orders.setStatus(widget.orderId, status);
+    _tellNow = status == OrderStatus.ready;
     if (mounted) await _load();
   }
 
@@ -152,6 +157,9 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
             value: spacedMobile(m),
           ),
         ContactButtons(
+          key: ValueKey((o.status, _tellNow)),
+          openNow: _tellNow,
+          payRupees: ready ? d.balance : null,
           customer: o.customer,
           onMobile: (_) => _load(),
           beforeOpening: () => unawaited(_voice.stop()),
@@ -162,6 +170,7 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
                     o.title,
                     d.balance,
                     app.shopName,
+                    upi: app.upiId,
                   )
                 : T.dateMessage(
                     o.customer.name,

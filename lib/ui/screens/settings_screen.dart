@@ -11,6 +11,7 @@ import 'fields_screen.dart';
 import 'lesson_screen.dart';
 import 'preference_screens.dart';
 import 'text_entry_screen.dart';
+import 'upi_screen.dart';
 import 'voice_check_screen.dart';
 import '../widgets/words.dart';
 
@@ -86,6 +87,12 @@ class SettingsScreen extends StatelessWidget {
             );
             if (name != null) await app.setShopName(name);
           },
+        ),
+        TailorButton(
+          icon: Icons.qr_code_rounded,
+          label: context.t(T.upiId),
+          look: ButtonLook.plain,
+          onPressed: () => open(const UpiScreen()),
         ),
         TailorButton(
           icon: Icons.format_list_numbered_rounded,

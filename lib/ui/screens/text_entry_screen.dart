@@ -16,10 +16,19 @@ class TextEntryScreen extends StatefulWidget {
     required this.title,
     this.help,
     this.initial = '',
+    this.keyboard,
+    this.clean,
+    this.problem,
   });
   final Msg title;
   final Msg? help;
   final String initial;
+  final TextInputType? keyboard;
+
+  /// Tidies what was typed; null when it cannot be right, and [problem] is
+  /// shown.
+  final String? Function(String)? clean;
+  final Msg? problem;
 
   @override
   State<TextEntryScreen> createState() => _TextEntryScreenState();
@@ -27,6 +36,8 @@ class TextEntryScreen extends StatefulWidget {
 
 class _TextEntryScreenState extends State<TextEntryScreen> {
   late final _text = TextEditingController(text: widget.initial);
+
+  var _wrong = false;
 
   @override
   void dispose() {
@@ -36,7 +47,13 @@ class _TextEntryScreenState extends State<TextEntryScreen> {
 
   void _save() {
     final text = _text.text.trim();
-    if (text.isNotEmpty) Navigator.pop(context, text);
+    if (text.isEmpty) return;
+    final clean = widget.clean == null ? text : widget.clean!(text);
+    if (clean == null) {
+      setState(() => _wrong = true);
+    } else {
+      Navigator.pop(context, clean);
+    }
   }
 
   @override
@@ -45,13 +62,19 @@ class _TextEntryScreenState extends State<TextEntryScreen> {
       Heading(context.t(widget.title)),
       if (widget.help case final help?)
         Words(context.t(help), style: AppText.body),
+      if (_wrong)
+        if (widget.problem case final problem?) NoticeCard(context.t(problem)),
       FabricCard(
         padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
         child: TextField(
           controller: _text,
           autofocus: true,
           textInputAction: TextInputAction.done,
-          textCapitalization: TextCapitalization.words,
+          keyboardType: widget.keyboard,
+          autocorrect: widget.keyboard == null,
+          textCapitalization: widget.keyboard == null
+              ? TextCapitalization.words
+              : TextCapitalization.none,
           onSubmitted: (_) => _save(),
           style: AppText.label.copyWith(fontSize: 28),
           decoration: const InputDecoration(

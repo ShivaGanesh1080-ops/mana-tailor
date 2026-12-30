@@ -10,12 +10,14 @@ import 'package:mana_tailor/data/repositories/repositories.dart';
 import 'package:mana_tailor/l10n/lang.dart';
 import 'package:mana_tailor/services/backup.dart';
 import 'package:mana_tailor/services/files.dart';
+import 'package:mana_tailor/services/pay_picture.dart';
 import 'package:mana_tailor/services/phone.dart';
 import 'package:mana_tailor/services/photo_store.dart';
 import 'package:mana_tailor/services/offline_voice.dart';
 import 'package:mana_tailor/services/recognizer.dart';
 import 'package:mana_tailor/services/voice.dart';
 import 'package:mana_tailor/services/voice_packs.dart';
+import 'package:mana_tailor/ui/widgets/pay_card.dart';
 
 import 'test_db.dart';
 
@@ -169,6 +171,7 @@ class FakePhotos implements PhotoSource {
 
 class FakePhone implements PhoneLinks {
   var hasWhatsApp = true;
+  var takesPictures = true;
 
   /// "whatsApp 9848022338 text"
   final opened = <String>[];
@@ -185,10 +188,25 @@ class FakePhone implements PhoneLinks {
   }
 
   @override
+  Future<bool> whatsAppPicture(String mobile, String text, String path) async {
+    if (hasWhatsApp && takesPictures) {
+      opened.add('picture $path $mobile $text');
+    }
+    return hasWhatsApp && takesPictures;
+  }
+
+  @override
   Future<bool> sms(String mobile, String text) async {
     opened.add('sms $mobile $text');
     return true;
   }
+}
+
+/// Remembers what each picture was for.
+class FakePayPictures implements PayPictures {
+  @override
+  Future<String?> make(PayCardPainter card) async =>
+      '${card.upiId}:${card.rupees}';
 }
 
 class FakeReminders implements Reminders {
@@ -307,6 +325,7 @@ class Harness {
       photoStore: store,
       designs: SqliteDesignRepository(db),
       phone: phone,
+      payPictures: FakePayPictures(),
       reminders: reminders,
       files: files,
       backup: BackupService(

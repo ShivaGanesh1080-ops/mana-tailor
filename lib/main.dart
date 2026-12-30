@@ -15,6 +15,7 @@ import 'l10n/texts.dart';
 import 'services/backup.dart';
 import 'services/files.dart';
 import 'services/offline_voice.dart';
+import 'services/pay_picture.dart';
 import 'services/phone.dart';
 import 'services/photo_store.dart';
 import 'services/recognizer.dart';
@@ -82,6 +83,9 @@ Future<AppState> _open() async {
     photoStore: photos,
     designs: SqliteDesignRepository(db),
     phone: AndroidPhone(),
+    payPictures: PngPayPictures(
+      Directory(p.join((await getTemporaryDirectory()).path, 'pay')),
+    ),
     reminders: AndroidReminders(),
     files: AndroidFiles(),
     backup: BackupService(

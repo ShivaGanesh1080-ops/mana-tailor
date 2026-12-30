@@ -14,6 +14,11 @@ Version 2.1 adds styles in the order's name ("Round neck blouse"), the last
 price of a style as a suggestion, new garments learned by voice, lessons in the
 tailor's own words, a new home page, and voice files for listening without
 internet.
+Since 2.1.3 it listens without Google's tones and waits until a
+long order is finished. Since 2.1.4 WhatsApp opens by itself when a garment is
+marked ready, with a UPI QR code for the exact balance. The UPI ID is typed in
+Settings and stays on the phone (and in its backup files). The person presses
+Send: WhatsApp has no way for an app to do that from a personal number.
 
 Tests cover the rules, the database, the conversation and every screen at
 several sizes, letter sizes and languages. They run on a computer with a

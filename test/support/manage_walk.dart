@@ -74,12 +74,63 @@ void manageWalk(Device device, [Lang lang = Lang.te]) {
     await look('m04_home');
     await tester.homeTop();
     await tester.touchOnHome(tester.button(T.doReady));
+    expect(h.phone.opened, hasLength(1), reason: 'there is no number');
     await look('m05_home_undo');
     await tester.touch(find.byIcon(Icons.undo_rounded));
     await tester.homeTop();
     await tester.drag(find.byType(ListView), const Offset(0, -900));
     await tester.wait();
     await look('m06_home_upcoming');
+    await tester.homeTop();
+
+    // With a number WhatsApp opens by itself. Undo sends nothing.
+    final lateOne = (await h.app.orders.details(late))!.summary.customer;
+    await h.app.customers.setMobile(lateOne.id, '9848022338');
+    await tester.touch(find.byIcon(Icons.settings_rounded));
+    await tester.goBack();
+    await tester.touchOnHome(tester.button(T.doReady));
+    expect(h.phone.opened, hasLength(2));
+    expect(h.phone.opened.last, startsWith('whatsApp 9848022338 '));
+    expect(tester.button(T.withoutQr), findsNothing);
+    await tester.touch(find.byIcon(Icons.undo_rounded));
+    expect(h.phone.opened, hasLength(2));
+    await tester.homeTop();
+
+    // With a UPI ID, a QR code for the balance goes along.
+    await tester.touch(find.byIcon(Icons.settings_rounded));
+    await tester.touch(tester.button(T.upiId));
+    await look('m05b_no_upi');
+    await tester.touch(tester.button(T.upiEnter));
+    await tester.enterText(find.byType(TextField), 'tailor');
+    await tester.wait();
+    await tester.touch(tester.button(T.save));
+    expect(find.text(T.upiWrong.of(lang)), findsOneWidget);
+    await look('m05c_wrong_upi');
+    await tester.enterText(find.byType(TextField), 'Tailor.Shop@YBL ');
+    await tester.wait();
+    await tester.touch(tester.button(T.save));
+    await look('m05d_upi');
+    await tester.goBack();
+    await tester.goBack();
+    await tester.homeTop();
+    await tester.touchOnHome(tester.button(T.doReady));
+    expect(
+      h.phone.opened.last,
+      allOf(
+        startsWith('picture tailor.shop@ybl:700 9848022338 '),
+        contains('₹700'),
+        contains('UPI: tailor.shop@ybl'),
+      ),
+    );
+    await look('m05e_ready_qr');
+    await tester.touch(tester.button(T.withoutQr));
+    expect(h.phone.opened.last, startsWith('whatsApp 9848022338 '));
+    // An old WhatsApp that refuses the picture still gets the message.
+    h.phone.takesPictures = false;
+    await tester.touch(tester.button(T.whatsApp));
+    expect(h.phone.opened.last, startsWith('whatsApp 9848022338 '));
+    h.phone.takesPictures = true;
+    await tester.touch(find.byIcon(Icons.undo_rounded));
     await tester.homeTop();
 
     // Move a delivery.
@@ -115,6 +166,28 @@ void manageWalk(Device device, [Lang lang = Lang.te]) {
     // One order, its money and one changed size.
     await tester.touchOnHome(find.text('${w.name} 2'));
     await look('m15_order');
+    h.phone.hasWhatsApp = true;
+    await tester.touch(tester.button(T.stReady).first);
+    expect(
+      h.phone.opened.last,
+      startsWith('picture tailor.shop@ybl:700 9848022338 '),
+    );
+    await look('m15b_order_ready');
+    // A part is paid: the next QR code is for the rest, under the new name.
+    await h.app.orders.addPayment(late, 250, PayMethod.cash, today);
+    await h.app.setShopName('Sri Tailors');
+    await tester.goBack();
+    await tester.touchOnHome(find.text('${w.name} 2'));
+    await tester.touch(tester.button(T.whatsApp));
+    expect(
+      h.phone.opened.last,
+      allOf(
+        startsWith('picture tailor.shop@ybl:450 9848022338 '),
+        contains('₹450'),
+        endsWith('– Sri Tailors'),
+      ),
+    );
+    final sent = h.phone.opened.length;
     await tester.touch(
       find.byWidgetPredicate(
         (x) => x is InfoLabel && x.label == T.money.of(lang),
@@ -126,12 +199,13 @@ void manageWalk(Device device, [Lang lang = Lang.te]) {
     await tester.touch(tester.button(T.save));
     expect(find.text(T.allPaid.of(lang)), findsOneWidget);
     await look('m18_all_paid');
+    expect(h.phone.opened, hasLength(sent), reason: 'sent only once');
     await tester.touch(find.byIcon(Icons.delete_rounded).last);
     await look('m19_remove');
     await tester.touch(tester.button(T.remove));
     expect(find.text(T.allPaid.of(lang)), findsNothing);
     await tester.goBack();
-    await tester.touch(tester.button(T.stDelivered));
+    await tester.touch(tester.button(T.stDelivered).first);
     await tester.goBack();
     await tester.touchOnHome(tester.button(T.deliveredList));
     await look('m20_delivered');

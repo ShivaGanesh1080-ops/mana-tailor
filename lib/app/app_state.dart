@@ -25,6 +25,7 @@ import '../services/phone.dart';
 import '../services/photo_store.dart';
 import '../services/offline_voice.dart';
 import '../services/voice.dart';
+import '../services/pay_picture.dart';
 import '../services/voice_packs.dart';
 
 /// Everything the screens need. Built once at start-up; tests build it with
@@ -42,6 +43,7 @@ class AppState extends ChangeNotifier {
     required this.photoStore,
     required this.designs,
     required this.phone,
+    required this.payPictures,
     required this.reminders,
     required this.files,
     required this.backup,
@@ -63,6 +65,7 @@ class AppState extends ChangeNotifier {
   final PhotoStore photoStore;
   final DesignRepository designs;
   final PhoneLinks phone;
+  final PayPictures payPictures;
   final Reminders reminders;
   final FileExchange files;
   final BackupService backup;
@@ -82,6 +85,9 @@ class AppState extends ChangeNotifier {
   /// Null until the phone has answered.
   bool? reminderAllowed;
   String shopName = '';
+
+  /// Where customers can pay, or null when none was entered.
+  String? upiId;
 
   /// Day of the last backup, or null when there was none yet.
   CalendarDate? lastBackup;
@@ -116,6 +122,7 @@ class AppState extends ChangeNotifier {
       speechInput.choose(l, file: files.split(',').contains(l.name));
     }
     shopName = await catalog.shopName();
+    upiId = await settings.read(SettingKeys.upiId);
     lastBackup = await _readDay(SettingKeys.lastBackup);
     final since = await _readDay(SettingKeys.backupSince);
     if (since == null) {
@@ -232,6 +239,12 @@ class AppState extends ChangeNotifier {
     shopName = name.trim();
     notifyListeners();
     await catalog.setShopName(shopName);
+  }
+
+  Future<void> setUpiId(String? id) async {
+    upiId = id;
+    notifyListeners();
+    await settings.write(SettingKeys.upiId, id);
   }
 
   Future<DateChangeController> newDateChange({VoidCallback? onSaved}) async =>

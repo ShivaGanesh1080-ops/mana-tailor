@@ -126,6 +126,9 @@ class _CustomerScreenState extends State<CustomerScreen> {
         ContactButtons(
           key: ValueKey(c.mobile),
           customer: c,
+          payRupees: greeting?.status == OrderStatus.ready
+              ? greeting?.balance
+              : null,
           onMobile: (_) => _load(),
           message: greeting == null
               ? ''
@@ -136,6 +139,7 @@ class _CustomerScreenState extends State<CustomerScreen> {
                           greeting.title,
                           greeting.balance,
                           app.shopName,
+                          upi: app.upiId,
                         )
                       : T.dateMessage(
                           c.name,

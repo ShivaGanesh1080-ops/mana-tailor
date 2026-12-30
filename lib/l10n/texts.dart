@@ -1195,8 +1195,8 @@ abstract final class T {
   );
   static const removePayment = Msg(
     'ఇది తీసేయాలా?',
-    'Remove this payment?',
-    'यह रकम हटाएँ?',
+    'Remove this?',
+    'इसे हटाएँ?',
     'இதை நீக்கவா?',
   );
   static const remove = Msg('తీసేయండి', 'Remove', 'हटाएँ', 'நீக்கு');
@@ -1235,6 +1235,48 @@ abstract final class T {
     'This name ends your messages to customers',
     'ग्राहक के मैसेज के अंत में यह नाम रहेगा',
     'வாடிக்கையாளருக்கு அனுப்பும் மெசேஜில் இந்தப் பெயர் இருக்கும்',
+  );
+  static const upiId = Msg(
+    'ఫోన్‌పే QR (UPI)',
+    'PhonePe QR (UPI)',
+    'फ़ोनपे QR (UPI)',
+    'போன்பே QR (UPI)',
+  );
+  static const upiEnter = Msg(
+    'UPI ID రాయండి',
+    'Enter the UPI ID',
+    'UPI ID लिखें',
+    'UPI ID எழுதுங்கள்',
+  );
+  static const upiWhy = Msg(
+    'బట్ట రెడీ అయినప్పుడు, ఇవ్వాల్సిన డబ్బుకి QR కూడా వాట్సాప్‌లో వెళ్తుంది',
+    'When a garment is ready, a QR for the balance goes with the WhatsApp',
+    'कपड़ा तैयार होने पर बाकी रकम का QR भी व्हाट्सऐप में जाएगा',
+    'துணி ரெடியானதும் பாக்கி பணத்துக்கான QR வாட்ஸ்அப்பில் செல்லும்',
+  );
+  static const upiHelp = Msg(
+    'ఫోన్‌పేలో మీ ఫోటో నొక్కితే UPI ID కనిపిస్తుంది. ఉదా: name@ybl',
+    'Tap your picture in PhonePe to see your UPI ID. Example: name@ybl',
+    'फ़ोनपे में अपनी फ़ोटो दबाने पर UPI ID दिखेगी। जैसे: name@ybl',
+    'போன்பேயில் உங்கள் படத்தை அழுத்தினால் UPI ID தெரியும். எ.கா: name@ybl',
+  );
+  static const upiWrong = Msg(
+    'ఇది UPI ID కాదు. మధ్యలో @ ఉండాలి.',
+    'This is not a UPI ID. It has an @ in the middle.',
+    'यह UPI ID नहीं है। बीच में @ होना चाहिए।',
+    'இது UPI ID இல்லை. நடுவில் @ இருக்க வேண்டும்.',
+  );
+  static const upiCheck = Msg(
+    'వేరే ఫోన్‌తో ఒకసారి స్కాన్ చేసి, మీ పేరే వస్తుందో చూడండి',
+    'Scan it once with another phone and check that your name appears',
+    'दूसरे फ़ोन से एक बार स्कैन करके देखें कि आपका ही नाम आता है',
+    'வேறு போனில் ஒருமுறை ஸ்கேன் செய்து உங்கள் பெயர் வருகிறதா பாருங்கள்',
+  );
+  static const withoutQr = Msg(
+    'QR లేకుండా పంపండి',
+    'Send without QR',
+    'बिना QR भेजें',
+    'QR இல்லாமல் அனுப்பு',
   );
   static const unusualKeep = Msg(
     'ఈ కొలత మామూలు కంటే వేరుగా ఉంది. సరైనదేనా?',
@@ -1812,8 +1854,17 @@ abstract final class T {
   );
   static Msg _letter(String name, Msg body, String shop) =>
       Msg.build((l) => '${_greet(name).of(l)}\n${body.of(l)}\n– $shop');
-  static Msg readyMessage(String name, Msg garment, int? balance, String shop) {
-    final due = balance == null || balance <= 0 ? null : Rupees.format(balance);
+  static Msg readyMessage(
+    String name,
+    Msg garment,
+    int? balance,
+    String shop, {
+    String? upi,
+  }) {
+    // The ID as text too: it can be copied when the picture cannot be scanned.
+    final due = balance == null || balance <= 0
+        ? null
+        : '${Rupees.format(balance)}${upi == null ? '' : '\nPhonePe / UPI: $upi'}';
     return _letter(
       name,
       Msg(

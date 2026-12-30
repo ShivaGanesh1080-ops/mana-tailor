@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -8,6 +10,7 @@ import '../screens/number_entry_screen.dart';
 import '../theme/app_theme.dart';
 import 'buttons.dart';
 import 'page_frame.dart';
+import 'pay_card.dart';
 import 'talk_frame.dart';
 import 'words.dart';
 
@@ -21,6 +24,8 @@ class ContactButtons extends StatefulWidget {
     required this.message,
     this.onMobile,
     this.beforeOpening,
+    this.payRupees,
+    this.openNow = false,
   });
   final Customer customer;
   final String message;
@@ -28,6 +33,12 @@ class ContactButtons extends StatefulWidget {
   /// The number was added here.
   final ValueChanged<String>? onMobile;
   final VoidCallback? beforeOpening;
+
+  /// Still to be paid. A QR code for it goes along when the shop has a UPI ID.
+  final int? payRupees;
+
+  /// Opens WhatsApp by itself, once, when there is a number.
+  final bool openNow;
 
   @override
   State<ContactButtons> createState() => ContactButtonsState();
@@ -39,6 +50,18 @@ class ContactButtonsState extends State<ContactButtons> {
   var _cannotOpen = false;
 
   final _notice = GlobalKey();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.openNow && _mobile != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(whatsApp());
+      });
+    }
+  }
+
+  bool _hasQr(AppState app) => app.upiId != null && (widget.payRupees ?? 0) > 0;
 
   /// What went wrong appears under the buttons: bring it into view.
   void _showNotice() => WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -77,12 +100,31 @@ class ContactButtonsState extends State<ContactButtons> {
   }
 
   /// Also used when the person says yes to "send a WhatsApp?".
-  Future<void> whatsApp() async {
+  Future<void> whatsApp({bool withQr = true}) async {
     if (_mobile == null) {
       await _addMobile();
       if (_mobile == null || !mounted) return;
     }
-    final ok = await _open((phone, m) => phone.whatsApp(m, widget.message));
+    final app = AppScope.read(context);
+    final picture = withQr && _hasQr(app)
+        ? await app.payPictures.make(
+            PayCardPainter(
+              upiId: app.upiId!,
+              shop: app.shopName,
+              rupees: widget.payRupees,
+            ),
+          )
+        : null;
+    if (!mounted) return;
+    var ok = false;
+    if (picture != null) {
+      ok = await _open(
+        (phone, m) => phone.whatsAppPicture(m, widget.message, picture),
+      );
+    }
+    if (!ok && mounted) {
+      ok = await _open((phone, m) => phone.whatsApp(m, widget.message));
+    }
     if (mounted) setState(() => _noWhatsApp = !ok);
     if (!ok) _showNotice();
   }
@@ -118,6 +160,15 @@ class ContactButtonsState extends State<ContactButtons> {
             onPressed: whatsApp,
           ),
         ),
+        if (_hasQr(AppScope.of(context))) ...[
+          const SizedBox(height: 10),
+          TailorButton(
+            icon: Icons.chat_bubble_outline_rounded,
+            label: context.t(T.withoutQr),
+            look: ButtonLook.plain,
+            onPressed: () => whatsApp(withQr: false),
+          ),
+        ],
         const SizedBox(height: 8),
         Words(
           context.t(T.pressSend),

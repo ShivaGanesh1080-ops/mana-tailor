@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Only the folder with the finished backup can be shared. -->
+<!-- Only the finished backup and the pictures to pay can be shared. -->
 <paths>
     <files-path name="share" path="backup/share/"/>
+    <cache-path name="pay" path="pay/"/>
 </paths>

@@ -122,6 +122,7 @@ class _MorningScreenState extends State<MorningScreen>
             ContactButtons(
               key: _contact,
               customer: o.customer,
+              payRupees: o.balance,
               beforeOpening: _talk.quiet,
               message: context.t(
                 T.readyMessage(
@@ -129,6 +130,7 @@ class _MorningScreenState extends State<MorningScreen>
                   o.title,
                   o.balance,
                   app.shopName,
+                  upi: app.upiId,
                 ),
               ),
             ),

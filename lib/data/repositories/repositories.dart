@@ -162,6 +162,7 @@ abstract final class SettingKeys {
   /// Day of the last backup; [backupSince] is the first day of use.
   static const lastBackup = 'last_backup';
   static const backupSince = 'backup_since';
+  static const upiId = 'upi_id';
   static const orderDraft = 'order_draft';
   static const pendingPhoto = 'pending_photo';
 }
