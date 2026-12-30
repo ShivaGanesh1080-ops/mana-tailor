@@ -7,6 +7,7 @@ import 'package:mana_tailor/l10n/texts.dart';
 import 'package:mana_tailor/ui/screens/home_screen.dart';
 import 'package:mana_tailor/ui/widgets/buttons.dart';
 import 'package:mana_tailor/ui/widgets/cloth_chip.dart';
+import 'package:mana_tailor/ui/widgets/order_card.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'fakes.dart';
@@ -66,10 +67,36 @@ void styleWalk(Device device, [Lang lang = Lang.te]) {
     await tester.openApp(h, device: device);
     await tester.goBack(); // the morning page
     await look('s01_home');
-    await tester.touchOnHome(find.text(T.readyShort.of(lang)));
-    await tester.homeTop();
+    // The tile is at the very bottom of the screen when it is pressed.
+    final tile = find.text(T.readyShort.of(lang));
+    await tester.scrollUntilVisible(
+      tile,
+      50,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await Scrollable.ensureVisible(tester.element(tile), alignment: 1);
+    await tester.pump();
+    await tester.tap(tile);
+    await tester.wait();
+    // Without scrolling by hand, the orders asked for are in sight.
+    final page = tester.getRect(find.byType(ListView));
+    final first = tester.getRect(find.byType(OrderCard).first);
+    expect(first.top, inInclusiveRange(page.top, page.bottom - 64));
     await look('s02_home_ready');
     await tester.touchOnHome(tester.button(T.showAll));
+
+    // The customer's last order has its whole name.
+    await tester.touchOnHome(tester.button(T.customers));
+    final whole = find.textContaining(
+      StyleBook.title('boat neck lining', garments.first.names).of(lang),
+    );
+    for (var i = 0; i < 10 && whole.evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await tester.wait(3);
+    }
+    expect(whole, findsWidgets);
+    await look('s02_customers');
+    await tester.goBack();
 
     // A garment nobody knows.
     await tester.homeTop();

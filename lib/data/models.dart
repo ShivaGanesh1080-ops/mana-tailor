@@ -78,16 +78,24 @@ class Customer {
     this.mobile,
     this.lastOrderDate,
     this.lastGarment,
+    this.lastStyle,
     this.orderCount = 0,
   });
   final String id;
   final String name;
   final String? mobile;
 
-  /// Delivery date and garment of the newest order, to tell apart customers
+  /// Delivery date, garment and style of the newest order, to tell apart customers
   /// who share a name.
   final CalendarDate? lastOrderDate;
   final Garment? lastGarment;
+  final String? lastStyle;
+
+  /// "రౌండ్ నెక్ బ్లౌజ్", or null before the first order.
+  Msg? get lastTitle => switch (lastGarment) {
+    final g? => StyleBook.title(lastStyle, g.names),
+    null => null,
+  };
   final int orderCount;
 }
 

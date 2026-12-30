@@ -138,7 +138,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                         if (c.lastOrderDate case final d?)
                           Words(
                             '${context.t(T.lastOrder)}: '
-                            '${c.lastGarment?.name(lang) ?? ''}, '
+                            '${c.lastTitle?.of(lang) ?? ''}, '
                             '${d.dayMonth(lang)} ${d.year}',
                             style: AppText.body,
                           ),

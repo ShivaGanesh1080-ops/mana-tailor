@@ -32,7 +32,9 @@ void main() {
     String? customerId,
     int day = 28,
     Map<String, int> values = const {'waist': 224, 'chest': 292},
+    String? style,
   }) => OrderInput(
+    styleName: style,
     customerId: customerId,
     customerName: name,
     garment: garments.first,
@@ -120,6 +122,15 @@ void main() {
       expect((await customers.withName('సరిత')).length, 1);
     },
   );
+
+  test('a customer shows the style of the newest order', () async {
+    await orders.create(input(style: 'round neck'), []);
+    var c = (await customers.withName('లక్ష్మి')).single;
+    expect(c.lastTitle!.te, 'రౌండ్ నెక్ బ్లౌజ్');
+    await orders.create(input(customerId: c.id, day: 31), []);
+    c = (await customers.byId(c.id))!;
+    expect(c.lastTitle!.te, 'బ్లౌజ్');
+  });
 
   test('same names stay separate and show their last order', () async {
     await orders.create(input(), []);

@@ -370,7 +370,7 @@ class SqliteCustomerRepository implements CustomerRepository {
   Future<List<Customer>> _find(String where, List<Object?> args) async {
     final rows = await _app.db.rawQuery(
       '''
-SELECT c.*, o.delivery_date, o.garment_type_id,
+SELECT c.*, o.delivery_date, o.garment_type_id, o.style_name,
   (SELECT COUNT(*) FROM orders WHERE customer_id = c.id) AS order_count
 FROM customers c
 LEFT JOIN orders o ON o.id = (
@@ -395,6 +395,7 @@ LIMIT 200''',
           lastGarment: garments
               .where((g) => g.id == r['garment_type_id'])
               .firstOrNull,
+          lastStyle: r['style_name'] as String?,
           orderCount: r['order_count']! as int,
         ),
     ];

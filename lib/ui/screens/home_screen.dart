@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/rendering.dart' show RenderAbstractViewport;
 import 'package:material_ui/material_ui.dart';
 
 import '../../app/app_state.dart';
@@ -47,6 +48,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// Which orders are shown, or null for all.
   _Show? _show;
+  final _tilesKey = GlobalKey();
+  final _scroll = ScrollController();
 
   /// Another page is open, so the morning page must not appear on top.
   var _away = true;
@@ -83,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -108,6 +112,31 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _draft = draft;
       });
     }
+  }
+
+  /// Shows only the orders of one tile, or all, and brings them into sight:
+  /// on a small phone they are below the edge of the screen.
+  void _choose(_Show? show) {
+    setState(() => _show = show);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final position = _scroll.position;
+      var to = 0.0; // after a long list the tiles may be gone: to the top
+      if (_tilesKey.currentContext?.findRenderObject() case final RenderBox b) {
+        to = RenderAbstractViewport.of(b).getOffsetToReveal(b, 0).offset - 8;
+        // Tiles below each other fill the screen, so the page goes past them.
+        if (PageFrame.isTight(context)) to += b.size.height;
+      }
+      to = to.clamp(position.minScrollExtent, position.maxScrollExtent);
+      if (MediaQuery.disableAnimationsOf(context)) return _scroll.jumpTo(to);
+      unawaited(
+        _scroll.animateTo(
+          to,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeOut,
+        ),
+      );
+    });
   }
 
   Future<void> _open(Widget screen) async {
@@ -181,6 +210,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       bottomNavigationBar: _undoBar(),
       body: SafeArea(
         child: ListView(
+          controller: _scroll,
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 28),
           children: [
             _Banner(
@@ -265,7 +295,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             ],
             if (orders != null && orders.isNotEmpty) ...[
               const SizedBox(height: 18),
-              _tiles(late.length, due.length, ready.length),
+              KeyedSubtree(
+                key: _tilesKey,
+                child: _tiles(late.length, due.length, ready.length),
+              ),
             ],
             if (_show case final show? when orders != null) ...[
               _Section(
@@ -289,7 +322,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               TailorButton(
                 icon: Icons.list_rounded,
                 label: context.t(T.showAll),
-                onPressed: () => setState(() => _show = null),
+                onPressed: () => _choose(null),
               ),
             ] else if (orders != null) ...[
               if (late.isNotEmpty) ...[
@@ -373,7 +406,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           count: count,
           selected: _show == show,
           wide: PageFrame.isTight(context),
-          onTap: () => setState(() => _show = _show == show ? null : show),
+          onTap: () => _choose(_show == show ? null : show),
         ),
     ];
     if (PageFrame.isTight(context)) {
