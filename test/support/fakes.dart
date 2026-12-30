@@ -287,6 +287,7 @@ class Harness {
     await packs.load();
     final store = PhotoStore(photoFolder ?? Directory('unused'));
     final app = AppState(
+      waitForMore: Duration.zero, // tests of single answers go on at once
       catalog: SqliteCatalogRepository(db),
       dictionary: SqliteDictionaryRepository(db),
       customers: SqliteCustomerRepository(db),

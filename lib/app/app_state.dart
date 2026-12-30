@@ -46,7 +46,11 @@ class AppState extends ChangeNotifier {
     required this.files,
     required this.backup,
     this.now = DateTime.now,
+    this.waitForMore = const Duration(seconds: 4),
   });
+
+  /// How long a pause in a long spoken order may be.
+  final Duration waitForMore;
 
   final CatalogRepository catalog;
   final DictionaryRepository dictionary;
@@ -378,6 +382,7 @@ class AppState extends ChangeNotifier {
     output: speechOutput,
     listenReadiness: listen ?? ListenReadiness.notInstalled,
     now: now,
+    waitForMore: waitForMore,
     lang: lang,
     fractionStyle: fractionStyle,
     dayLimit: dayLimit,

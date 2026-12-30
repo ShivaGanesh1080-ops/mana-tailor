@@ -29,7 +29,10 @@ void main() {
     }
   }
 
-  Future<OrderFlowController> open({OrderDraft? resume}) async {
+  Future<OrderFlowController> open({
+    OrderDraft? resume,
+    Duration waitForMore = Duration.zero,
+  }) async {
     final f = OrderFlowController(
       orders: h.app.orders,
       customers: h.app.customers,
@@ -45,6 +48,7 @@ void main() {
       now: h.app.now,
       onSaved: () => savedCalls++,
       pauseBeforeListening: Duration.zero,
+      waitForMore: waitForMore,
       resume: resume,
     );
     f.start();
@@ -79,6 +83,74 @@ void main() {
   tearDown(() async {
     flow.dispose();
     await h.db.close();
+  });
+
+  group('an order said with pauses', () {
+    const wait = Duration(milliseconds: 400);
+    Future<void> pause() async {
+      await Future<void>.delayed(wait * 1.5);
+      await settle();
+    }
+
+    setUp(() async {
+      flow.dispose();
+      flow = await open(waitForMore: wait);
+    });
+
+    test('is listened to in silence, then read back', () async {
+      final before = h.output.spoken.length;
+      await say('లక్ష్మి గారి బ్లౌజ్');
+      await say('పొడవు 15 చాతీ ముప్పై');
+      expect(flow.partial.value, 'లక్ష్మి గారి బ్లౌజ్ పొడవు 15 చాతీ ముప్పై');
+      await say('ఆరు నడుము 28');
+      await say('భుజం 14 చేయి పొడవు 10');
+      expect(h.output.spoken.length, before, reason: 'not a word meanwhile');
+      expect(flow.phase, VoicePhase.listening);
+      await pause();
+      expect(h.output.spoken.length, before + 1);
+      expect(flow.draft.name, 'లక్ష్మి');
+      expect(flow.draft.values['chest']!.eighths, 36 * 8);
+      expect(flow.draft.values['waist']!.eighths, 28 * 8);
+      expect(flow.draft.values['sleeve_length']!.eighths, 80);
+    });
+
+    test('does not cut off someone who is still speaking', () async {
+      await say('లక్ష్మి గారి బ్లౌజ్');
+      h.input.hearSoFar('నడుము');
+      expect(flow.partial.value, 'లక్ష్మి గారి బ్లౌజ్ నడుము');
+      await pause();
+      expect(flow.phase, VoicePhase.listening);
+      await say('నడుము 28');
+      await pause();
+      expect(flow.draft.values['waist']!.eighths, 28 * 8);
+    });
+
+    test('"that is all" and "confirm" end it at once', () async {
+      for (final end in ['అంతే', 'కన్ఫర్మ్ చెయ్యి']) {
+        flow.dispose();
+        flow = await open(waitForMore: const Duration(minutes: 1));
+        await say('లక్ష్మి గారి బ్లౌజ్ నడుము 28');
+        await say(end);
+        expect(flow.draft.name, 'లక్ష్మి');
+        expect(flow.step, OrderStep.price, reason: end);
+        expect(flow.draft.values.keys, ['waist']);
+      }
+    });
+
+    test('the button ends it, and a lost connection keeps the words', () async {
+      flow.dispose();
+      flow = await open(waitForMore: const Duration(minutes: 1));
+      await say('లక్ష్మి');
+      expect(flow.step, OrderStep.name);
+      await flow.micPressed();
+      await settle();
+      expect(flow.step, OrderStep.garment);
+      await say('బ్లౌజ్');
+      expect(flow.step, OrderStep.measure, reason: 'a short answer: no wait');
+      await say('నడుము 28');
+      await say(ListenFailure.noInternet);
+      expect(flow.draft.values['waist']!.eighths, 28 * 8);
+    });
   });
 
   test('a whole order by voice, with nothing touched', () async {

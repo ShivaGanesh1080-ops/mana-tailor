@@ -33,6 +33,7 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
 
     private val channel = MethodChannel(messenger, "mana_tailor/voice")
     private val main = Handler(Looper.getMainLooper())
+    private val hush = Hush(activity, main)
     private var session: ListenSession? = null
 
     private var tts: TextToSpeech? = null
@@ -97,6 +98,7 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
         tts?.shutdown()
         tts = null
         main.removeCallbacksAndMessages(null)
+        hush.endNow()
     }
 
     private fun open(intent: Intent): Boolean = try {
@@ -248,6 +250,7 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
         fun start() {
             recognizer.setRecognitionListener(this)
             main.postDelayed(giveUp, 45_000)
+            hush.start()
             try {
                 recognizer.startListening(intent)
             } catch (_: SecurityException) {
@@ -267,6 +270,7 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
             main.removeCallbacks(giveUp)
             if (session === this) session = null
             recognizer.destroy()
+            hush.endSoon()
             waiting.success(answer)
         }
 
@@ -385,9 +389,14 @@ class VoiceBridge(private val activity: Activity, messenger: BinaryMessenger) :
             engine.setSpeechRate(rate)
             speakResult = result
             val id = "u${++utterance}"
-            if (engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) {
-                finishSpeaking(false)
-            }
+            // Not before the sound is on again after listening.
+            main.postDelayed({
+                if (speakResult === result &&
+                    engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS
+                ) {
+                    finishSpeaking(false)
+                }
+            }, hush.remaining())
         }
     }
 

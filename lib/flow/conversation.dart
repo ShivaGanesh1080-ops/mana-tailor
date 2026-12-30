@@ -20,6 +20,7 @@ abstract class Conversation extends ChangeNotifier {
     required this.lang,
     required this.fractionStyle,
     this.pauseBeforeListening = const Duration(milliseconds: 120),
+    this.waitForMore = const Duration(seconds: 4),
   });
 
   final SpeechInput input;
@@ -32,6 +33,10 @@ abstract class Conversation extends ChangeNotifier {
 
   /// Lets the speaker's echo die away before the microphone opens.
   final Duration pauseBeforeListening;
+
+  /// Recognisers end an answer at a short pause. In the middle of a long
+  /// answer this much more silence is waited for, without a word.
+  final Duration waitForMore;
 
   ListenReadiness listenReadiness;
   VoicePhase phase = VoicePhase.idle;
@@ -69,6 +74,14 @@ abstract class Conversation extends ChangeNotifier {
   /// stop to read a tape or a notebook.
   @protected
   Duration get patience => const Duration(milliseconds: 1200);
+
+  /// How long to go on listening after [soFar], or zero when that is a whole
+  /// answer.
+  @protected
+  Duration moreAfter(String soFar) => Duration.zero;
+
+  /// The mic button was pressed: the person has finished.
+  var _pressedDone = false;
 
   /// Something was recognised. [Heard.text] is never empty.
   @protected
@@ -129,18 +142,19 @@ abstract class Conversation extends ChangeNotifier {
     partial.value = '';
     level.value = 0;
     changed();
-    final heard = await input.listen(
-      lang,
-      hints: hints,
-      silence: patience,
-      onPartial: (text) {
-        if (mine == turn) partial.value = text;
-      },
-      onLevel: (v) {
-        if (mine == turn) level.value = v;
-      },
-    );
+    _pressedDone = false;
+    var heard = await _listenOnce(mine);
     if (mine != turn) return;
+    // The next part, until nothing more is said.
+    while (heard.failure == null && !_pressedDone) {
+      final wait = moreAfter(heard.text);
+      if (wait == Duration.zero) break;
+      partial.value = heard.text;
+      final next = await _listenOnce(mine, before: heard.text, wait: wait);
+      if (mine != turn) return;
+      if (next.failure != null) break; // what was said before still counts
+      heard = Heard('${heard.text} ${next.text}');
+    }
     level.value = 0;
     phase = VoicePhase.idle;
     final failure = heard.failure;
@@ -152,6 +166,37 @@ abstract class Conversation extends ChangeNotifier {
     partial.value = heard.text;
     changed();
     await onHeard(heard);
+  }
+
+  /// With [wait], gives up when no words come within that time.
+  Future<Heard> _listenOnce(
+    int mine, {
+    String before = '',
+    Duration? wait,
+  }) async {
+    final quiet = wait == null
+        ? null
+        : Timer(wait, () {
+            // Uses a word that was just begun, unlike cancel.
+            if (mine == turn) unawaited(input.stop());
+          });
+    try {
+      return await input.listen(
+        lang,
+        hints: hints,
+        silence: patience,
+        onPartial: (text) {
+          if (mine != turn) return;
+          quiet?.cancel();
+          partial.value = before.isEmpty ? text : '$before $text';
+        },
+        onLevel: (v) {
+          if (mine == turn) level.value = v;
+        },
+      );
+    } finally {
+      quiet?.cancel();
+    }
   }
 
   Future<void> _onListenFailure(ListenFailure failure) async {
@@ -211,6 +256,7 @@ abstract class Conversation extends ChangeNotifier {
   /// The mic button: start, or finish what is being said.
   Future<void> micPressed() async {
     if (phase == VoicePhase.listening) {
+      _pressedDone = true;
       await input.stop();
       return;
     }

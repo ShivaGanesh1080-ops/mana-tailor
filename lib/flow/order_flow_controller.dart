@@ -73,6 +73,7 @@ class OrderFlowController extends Conversation {
     super.lang = Lang.te,
     super.fractionStyle = FractionStyle.words,
     super.pauseBeforeListening,
+    super.waitForMore,
     this.dayLimit = AppConfig.defaultDayLimit,
     this.onSaved,
     OrderDraft? resume,
@@ -284,13 +285,7 @@ class OrderFlowController extends Conversation {
       reviewing ? AnswerParser.afterAnswer(text) ?? text : text,
     );
     final several = switch (step) {
-      OrderStep.name =>
-        s.garment != null ||
-            s.style != null ||
-            s.unknownGarment != null ||
-            s.hasMeasures ||
-            s.hasExtras ||
-            s.problems.contains(SentenceProblem.garment),
+      OrderStep.name => _isMoreThanName(s),
       OrderStep.garment => s.name != null || s.hasMeasures || s.hasExtras,
       OrderStep.reuse => s.hasMeasures || s.hasExtras,
       OrderStep.measure =>
@@ -483,6 +478,54 @@ class OrderFlowController extends Conversation {
     },
   );
 
+  /// Orders are said with pauses, to read a tape or to think. While one is
+  /// being said, the app stays quiet.
+  @override
+  Duration moreAfter(String soFar) {
+    final text = _numbers.replaceIn(soFar, (t) => t);
+    if (_withoutEnd(text) != null) return Duration.zero;
+    switch (step) {
+      case OrderStep.name:
+        final s = _sentence(text);
+        if (s.confirm) return Duration.zero;
+        // After only a name, a shorter while.
+        return _isMoreThanName(s) ? waitForMore : waitForMore ~/ 2;
+      case OrderStep.garment:
+        final s = _sentence(text);
+        return !s.confirm && (s.hasMeasures || s.hasExtras)
+            ? waitForMore
+            : Duration.zero;
+      case OrderStep.measure when asking == null:
+        if (_sentence(text).confirm) return Duration.zero;
+        final said = _parse(text).values;
+        return said.isNotEmpty &&
+                draft.missing.any((f) => !said.containsKey(f.code))
+            ? waitForMore
+            : Duration.zero;
+      default:
+        return Duration.zero;
+    }
+  }
+
+  /// [text] without a last "అంతే", or null when it does not end so.
+  String? _withoutEnd(String text) {
+    final words = text.trim().split(RegExp(r'\s+'));
+    var end = words.length;
+    while (end > 0 &&
+        Tokenizer.tokens(words[end - 1]).every(_enoughWords.contains)) {
+      end--;
+    }
+    return end == words.length ? null : words.sublist(0, end).join(' ');
+  }
+
+  static bool _isMoreThanName(OrderSentence s) =>
+      s.garment != null ||
+      s.style != null ||
+      s.unknownGarment != null ||
+      s.hasMeasures ||
+      s.hasExtras ||
+      s.problems.contains(SentenceProblem.garment);
+
   @override
   Future<void> onHeard(Heard heard) {
     draft.transcripts.add(
@@ -495,7 +538,22 @@ class OrderFlowController extends Conversation {
     );
     _persist();
     // Numbers this person says in their own way.
-    final text = _numbers.replaceIn(heard.text, (t) => t);
+    var text = _numbers.replaceIn(heard.text, (t) => t);
+    if (step == OrderStep.name ||
+        step == OrderStep.garment ||
+        step == OrderStep.measure) {
+      // "That is all": nothing that was left out is asked for.
+      if (_withoutEnd(text) case final rest?) {
+        if (rest.isEmpty) {
+          return step == OrderStep.measure && draft.values.isNotEmpty
+              ? skipMissing()
+              : again(T.notUnderstood);
+        }
+        text = rest;
+        _readBackSoon |=
+            step == OrderStep.measure || _sentence(text).hasMeasures;
+      }
+    }
     return _heardSentence(text) ?? _answer(text);
   }
 
