@@ -501,7 +501,7 @@ class _Reader {
       final amount = NumberParser.matchAt(t, end);
       if (amount == null) return end; // "మొత్తం చెప్పు"
       _cut();
-      _store(amount.whole, advance: advance);
+      _store(_cutShort(amount.end) ? null : amount.whole, advance: advance);
       return _isRupee(amount.end) ? amount.end + 1 : amount.end;
     }
     final amount = NumberParser.matchAt(t, i);
@@ -514,19 +514,31 @@ class _Reader {
         !_isRupee(after + 1)) {
       _cut();
       _store(
-        amount.whole,
+        _isNotUnderstood(i - 1) ? null : amount.whole,
         advance: OrderSentence._advanceWords.contains(t[after]),
       );
       return after + 1;
     }
     if (!hasRupee) return null;
     _cut();
+    if (_isNotUnderstood(i - 1)) {
+      out.problems.add(SentenceProblem.money);
+      return after;
+    }
     if (_bareAmount != null || amount.whole == null) {
       out.problems.add(SentenceProblem.money);
     }
     _bareAmount = amount.whole;
     return after;
   }
+
+  /// "పైదు వందల రూపాయలు" is a badly heard 500 and must not become 100.
+  bool _isNotUnderstood(int i) =>
+      i >= 0 && (_loose.contains(i) || _start.contains(i));
+
+  /// "ధర ఐదు వందల యబై రూపాయలు": part of the amount was not understood.
+  bool _cutShort(int end) =>
+      !_isRupee(end) && _isRupee(end + 1) && _isPlain(end);
 
   void _store(int? amount, {required bool advance}) {
     final before = advance ? out.advance : out.price;

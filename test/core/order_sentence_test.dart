@@ -160,4 +160,24 @@ void main() {
       expect(sizes(s), isEmpty);
     });
   });
+
+  test('a badly heard amount is asked again, never made smaller', () {
+    for (final t in [
+      'పైదు వందల రూపాయలు', // ఐదు వందల
+      'వెంద యాభై రూపాయలు', // వంద యాభై
+      'ధర పైదు వందల రూపాయలు',
+      'పైదు వందలు అడ్వాన్స్',
+      'ధర ఐదు వందల యబై రూపాయలు',
+      'पाछ सौ रुपये',
+      'ஐநூ நூறு ரூபாய்',
+      'fife hundred rupees',
+    ]) {
+      final s = parse(t, nameFirst: false);
+      expect((s.price, s.advance), (null, null), reason: t);
+      expect(s.problems, contains(SentenceProblem.money), reason: t);
+    }
+    expect(parse('ఐదు వందల రూపాయలు', nameFirst: false).price, 500);
+    expect(parse('వంద రూపాయలు', nameFirst: false).price, 100);
+    expect(parse('ధర ఐదు వందల యాభై రూపాయలు', nameFirst: false).price, 550);
+  });
 }

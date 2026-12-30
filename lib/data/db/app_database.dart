@@ -49,6 +49,7 @@ class AppDatabase {
           if (from < 2) schemaV2.forEach(batch.execute);
           if (from < 3) schemaV3.forEach(batch.execute);
           await batch.commit(noResult: true);
+          if (from < 4) await _addWords(db, now().toUtc().toIso8601String());
         },
       ),
     );
@@ -61,6 +62,22 @@ class AppDatabase {
   Future<void> readShop() async {
     final shop = await db.query('shops', columns: ['id'], limit: 1);
     _shopId = shop.single['id']! as String;
+  }
+
+  static Future<void> _addWords(Database db, String at) async {
+    final shop = await db.query('shops', columns: ['id'], limit: 1);
+    final batch = db.batch();
+    _moreWords(
+      batch,
+      (values) => {
+        'id': newId(),
+        'shop_id': shop.single['id'],
+        'created_at': at,
+        'updated_at': at,
+        ...values,
+      },
+    );
+    await batch.commit(noResult: true);
   }
 
   static void _seed(Batch batch, String at) {
@@ -104,26 +121,37 @@ class AppDatabase {
         );
       }
     }
-    void words(String kind, Map<String, List<String>> all) {
-      all.forEach((target, spoken) {
-        for (final s in spoken) {
-          batch.insert(
-            'dictionary_words',
-            row({
-              'kind': kind,
-              'target': target,
-              'spoken': s,
-              'spoken_key': Tokenizer.key(s),
-              'verified': 0,
-            }),
-          );
-        }
-      });
-    }
-
-    words('field', seedFieldWords);
-    words('garment', seedGarmentWords);
+    _words(batch, row, 'field', seedFieldWords);
+    _words(batch, row, 'garment', seedGarmentWords);
+    _moreWords(batch, row);
   }
+
+  static void _moreWords(Batch batch, Row Function(Row) row) {
+    _words(batch, row, 'field', seedFieldSpellings);
+    _words(batch, row, 'garment', seedGarmentSpellings);
+  }
+
+  /// A word that is already there, perhaps taught by the tailor, stays as is.
+  static void _words(
+    Batch batch,
+    Row Function(Row) row,
+    String kind,
+    Map<String, List<String>> all,
+  ) => all.forEach((target, spoken) {
+    for (final s in spoken) {
+      batch.insert(
+        'dictionary_words',
+        row({
+          'kind': kind,
+          'target': target,
+          'spoken': s,
+          'spoken_key': Tokenizer.key(s),
+          'verified': 0,
+        }),
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  });
 
   String timestamp() => _now().toUtc().toIso8601String();
 

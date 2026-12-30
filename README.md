@@ -64,6 +64,19 @@ checks every file (SHA-256) before it replaces anything. The model writes down
 what it hears; the exact-match rules above still decide what it means.
 `tool/make_test_model.py` makes the toy model used by the tests.
 
+Models tried, with 40 recordings each of real people reading general sentences
+([FLEURS](https://huggingface.co/datasets/google/fleurs)). Tailoring talk by a
+real tailor has not been measured.
+
+| Language | Model | Words wrong | Letters wrong |
+| --- | --- | --- | --- |
+| Telugu | [IndicConformer int8](https://huggingface.co/csndhanasekar/sherpa-onnx-indicconformer-te-int8), MIT | 19% | 4% |
+| Hindi | [IndicConformer int8](https://huggingface.co/daxpatel235/sherpa-onnx-indicconformer-hi-ctc-int8), MIT | 14% | 6% |
+| Tamil | [IndicConformer int8](https://huggingface.co/csndhanasekar/sherpa-onnx-indicconformer-ta-int8), MIT | 23% | 6% |
+| English | [NVIDIA NeMo FastConformer int8](https://huggingface.co/parismitaglobalsolutions/indicconformer-sherpa-onnx), CC BY 4.0 | 12% | 7% |
+
+Vosk's small Telugu model got 74% of the words wrong, so it is not used.
+
 ## Commands
 
 ```bash

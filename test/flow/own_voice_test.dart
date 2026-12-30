@@ -167,7 +167,7 @@ void main() {
       expect('మాట'.allMatches((await heard).text).length, 20);
       expect(
         recognizer.lengths.reduce((a, b) => a > b ? a : b),
-        lessThan(16000 * 10),
+        lessThan(16000 * 16),
       );
     });
 

@@ -137,6 +137,15 @@ void main() {
         'spoken_key': 'చతి',
         'verified': 1,
       });
+      // Taught by the tailor; a new starter word has the same letters.
+      await add('dictionary_words', {
+        'id': 'w2',
+        'kind': 'field',
+        'target': 'hip',
+        'spoken': 'waste',
+        'spoken_key': 'waste',
+        'verified': 1,
+      });
       final before = await old.query('dictionary_words');
       await old.close();
 
@@ -145,8 +154,13 @@ void main() {
         path: path,
       );
       addTearDown(app.close);
-      expect(await app.db.query('dictionary_words'), before);
+      final after = await app.db.query('dictionary_words');
+      expect(after.take(2), before);
+      expect(after.where((w) => w['spoken_key'] == 'waste'), hasLength(1));
       final words = SqliteDictionaryRepository(app);
+      final count = (await words.words()).length;
+      expect(count, after.length);
+      expect(after.map((w) => w['spoken']), contains('தோல்'));
       expect(
         await words.teach(
           kind: WordKind.style,
@@ -155,7 +169,7 @@ void main() {
         ),
         isNull,
       );
-      expect(await words.words(), hasLength(2));
+      expect(await words.words(), hasLength(count + 1));
     },
   );
 }

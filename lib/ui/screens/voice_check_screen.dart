@@ -257,6 +257,7 @@ class _VoiceCheckScreenState extends State<VoiceCheckScreen>
         choice(T.phoneVoice, false),
         choice(T.ownVoice, true),
         Words(context.t(T.voiceChoiceHelp), style: AppText.body),
+        Words(pack.name, style: AppText.body), // its licence asks for this
         TailorButton(
           icon: Icons.delete_outline_rounded,
           label: context.t(T.removeVoice),

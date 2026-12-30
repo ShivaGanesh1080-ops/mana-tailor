@@ -332,6 +332,23 @@ const Map<String, List<String>> seedFieldWords = {
   ],
 };
 
+/// Added in version 2.1: the same words as the voice files may write them.
+/// Phones that already have the app get these too.
+const Map<String, List<String>> seedFieldSpellings = {
+  'waist': ['waste'],
+  'hip': ['कुल्हा'],
+  'shoulder': ['தோல்', 'தோல்பட்டை'],
+  'sleeve_length': ['கை நீலம்'],
+  'sleeve_round': ['చేయి చుట్టూ', 'చెయ్యి చుట్టూ', 'చేతి చుట్టూ', 'கை சுத்து'],
+  'armhole': ['చంక చుట్టూ', 'arm hole'],
+  'length': ['டாப் நீலம்'],
+  'pant_length': ['பேண்ட் நீலம்', 'பேன்ட் நீலம்'],
+};
+const Map<String, List<String>> seedGarmentSpellings = {
+  'blouse': ['பிளவுசு'],
+  'punjabi_dress': ['பஞ்சாபி டிரெஸ்', 'செல்வார்'],
+};
+
 /// UNVERIFIED starter words: garment code -> what people may say.
 const Map<String, List<String>> seedGarmentWords = {
   'blouse': [

@@ -181,4 +181,21 @@ void main() {
     expect(AnswerParser.firstOrSecond('రెండోది'), 1);
     expect(AnswerParser.firstOrSecond('మొదటిది రెండోది'), null);
   });
+
+  test('spellings used by the voice files are the same numbers', () {
+    for (final (text, eighths) in [
+      ('పధ్నాలుగు ముపావు', 118),
+      ('छतीस', 288),
+      ('साढ़े पैतीस', 284),
+      ('अठाइस', 224),
+      ('पाच', 40),
+      ('இருவத்தி எட்டு', 224),
+      ('எழுவத்தி மூன்று', 584),
+      ('தொன்னூறு', 720),
+    ]) {
+      final t = Tokenizer.tokens(text);
+      final n = NumberParser.matchAt(t, 0);
+      expect((n?.eighths, n?.end), (eighths, t.length), reason: text);
+    }
+  });
 }

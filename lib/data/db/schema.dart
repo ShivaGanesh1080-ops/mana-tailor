@@ -1,7 +1,8 @@
 /// Every table: UUID text id, shop_id, created_at, updated_at (UTC ISO-8601).
 /// Dates are 'YYYY-MM-DD'. Measurements are whole eighths of an inch and money
 /// is whole rupees; CHECK constraints stop anything else being stored.
-const int schemaVersion = 3;
+/// Version 4 only added words to the dictionary.
+const int schemaVersion = 4;
 
 const _common = '''
   id TEXT PRIMARY KEY NOT NULL,

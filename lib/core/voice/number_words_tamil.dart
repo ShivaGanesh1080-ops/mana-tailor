@@ -37,6 +37,13 @@ const _tens = <int, (String, String)>{
   90: ('தொண்ணூறு', 'தொண்ணூற்ற'),
 };
 
+/// The same tens as they are said, and so written by some recognisers.
+const _spokenTens = <int, (String, String)>{
+  20: ('இருவது', 'இருவத்த'),
+  70: ('எழுவது', 'எழுவத்த'),
+  90: ('தொன்னூறு', 'தொண்ணூத்த'),
+};
+
 const _hundreds = <int, (String, String)>{
   100: ('நூறு', 'நூற்று'),
   200: ('இருநூறு', 'இருநூற்று'),
@@ -111,8 +118,11 @@ void addTamilNumbers(void Function(String, NumWord) put) {
       withFractions(w, NumKind.joined, n);
     }
   });
-  _tens.forEach((t, forms) {
-    final (alone, stem) = forms;
+  final tens = [
+    for (final e in _tens.entries) (e.key, e.value),
+    for (final e in _spokenTens.entries) (e.key, e.value),
+  ];
+  for (final (t, (alone, stem)) in tens) {
     withFractions(alone, NumKind.joined, t);
     put('$stemி', NumWord(NumKind.ten, t, 0, true));
     put('$stemு', NumWord(NumKind.ten, t, 0, true));
@@ -125,7 +135,7 @@ void addTamilNumbers(void Function(String, NumWord) put) {
         }
       }
     });
-  });
+  }
   _hundreds.forEach((n, forms) {
     final (alone, open) = forms;
     put(alone, NumWord(NumKind.hundred, n));

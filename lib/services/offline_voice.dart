@@ -104,7 +104,7 @@ class OfflineVoice {
 
   /// A pause this long is worth reading what was said so far.
   static const _pause = Duration(milliseconds: 350);
-  static const _settled = Duration(seconds: 6);
+  static const _settled = Duration(seconds: 12);
   static const _between = Duration(milliseconds: 1500);
 
   _Session? _session;
