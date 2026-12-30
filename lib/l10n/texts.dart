@@ -1825,6 +1825,185 @@ abstract final class T {
   static Msg stepOf(int at, int all) =>
       Msg('$all లో $at', '$at of $all', '$all में से $at', '$all இல் $at');
   static const late = Msg('ఆలస్యం', 'Late', 'देर', 'தாமதம்');
+  // Ask anything
+  static const askButton = Msg(
+    'అడగండి లేదా చెప్పండి',
+    'Ask or tell',
+    'पूछिए या बताइए',
+    'கேளுங்கள் அல்லது சொல்லுங்கள்',
+  );
+  static const askAnything = Msg(
+    'ఏమి కావాలి? చెప్పండి',
+    'What do you need?',
+    'क्या चाहिए? बोलिए',
+    'என்ன வேண்டும்? சொல்லுங்கள்',
+  );
+  static const forExample = Msg(
+    'ఇలా చెప్పవచ్చు:',
+    'You can say:',
+    'ऐसे बोल सकते हैं:',
+    'இப்படிச் சொல்லலாம்:',
+  );
+  static const askExamples = [
+    Msg(
+      'ఈరోజు ఏమి ఇవ్వాలి?',
+      'What is due today?',
+      'आज क्या देना है?',
+      'இன்று என்ன கொடுக்கணும்?',
+    ),
+    Msg(
+      'లక్ష్మి ఆర్డర్ ఎప్పుడు?',
+      'When is the Lakshmi order?',
+      'लक्ष्मी का ऑर्डर कब है?',
+      'லட்சுமி ஆர்டர் எப்போ?',
+    ),
+    Msg(
+      'లక్ష్మి ఎంత ఇవ్వాలి?',
+      'How much does Lakshmi owe?',
+      'लक्ष्मी के कितने बाकी हैं?',
+      'லட்சுமி எவ்வளவு பாக்கி?',
+    ),
+    Msg(
+      'లక్ష్మి 500 ఇచ్చింది',
+      'Lakshmi paid 500',
+      'लक्ष्मी ने 500 दिए',
+      'லட்சுமி 500 கொடுத்தாங்க',
+    ),
+    Msg(
+      'లక్ష్మి బ్లౌజ్ రెడీ',
+      'Lakshmi blouse ready',
+      'लक्ष्मी का ब्लाउज तैयार',
+      'லட்சுமி பிளவுஸ் ரெடி',
+    ),
+    Msg(
+      'లక్ష్మి ఆర్డర్ తీసేయ్',
+      'Delete the Lakshmi order',
+      'लक्ष्मी का ऑर्डर हटाओ',
+      'லட்சுமி ஆர்டர் நீக்கு',
+    ),
+  ];
+  static const askHelp = Msg(
+    'అర్థం కాలేదు. కస్టమర్ పేరుతో చెప్పండి.',
+    'I did not understand. Say it with the customer\'s name.',
+    'समझ नहीं आया। ग्राहक के नाम के साथ बोलिए।',
+    'புரியவில்லை. கஸ்டமர் பெயருடன் சொல்லுங்கள்.',
+  );
+  static Msg noOrderOf(String name) => Msg(
+    '“$name” పేరుతో ఆర్డర్ దొరకలేదు.',
+    'There is no order for “$name”.',
+    '“$name” नाम का ऑर्डर नहीं मिला।',
+    '“$name” பெயரில் ஆர்டர் இல்லை.',
+  );
+  static Msg ordersOn(CalendarDate d) =>
+      Msg.build((l) => '${d.weekdayName(l)}, ${d.dayMonth(l)}');
+  static const readyOrders = Msg(
+    'రెడీగా ఉన్నవి',
+    'Ready orders',
+    'तैयार ऑर्डर',
+    'ரெடியான ஆர்டர்கள்',
+  );
+  static const stillToCome = Msg(
+    'రావాల్సిన డబ్బులు',
+    'Money still to come',
+    'आने वाले पैसे',
+    'வர வேண்டிய பணம்',
+  );
+  static Msg foundOrders(int n) =>
+      Msg('$n ఆర్డర్లు', '$n orders', '$n ऑर्डर', '$n ஆர்டர்கள்');
+  static const noPriceYet = Msg(
+    'ధర ఇంకా రాయలేదు',
+    'No price yet',
+    'दाम अभी नहीं लिखा',
+    'விலை இன்னும் எழுதவில்லை',
+  );
+  static const nothingToPay = Msg(
+    'ఇవ్వాల్సిన డబ్బులు లేవు, లేదా ధర రాయలేదు',
+    'Nothing is owed, or there is no price yet',
+    'कुछ बाकी नहीं, या दाम नहीं लिखा',
+    'பாக்கி இல்லை, அல்லது விலை எழுதவில்லை',
+  );
+  static const moreThanBalance = Msg(
+    'ఇవ్వాల్సిన దానికంటే ఎక్కువ చెప్పారు',
+    'That is more than what is owed',
+    'यह बाकी रकम से ज़्यादा है',
+    'பாக்கியை விட அதிகம்',
+  );
+  static const alreadyDone = Msg(
+    'ఇది ముందే అయిపోయింది',
+    'That is already done',
+    'यह पहले ही हो चुका है',
+    'இது ஏற்கனவே முடிந்தது',
+  );
+  static Msg askStatus(OrderStatus s) => Msg.build(
+    (l) => switch (l) {
+      Lang.te => '“${status(s).of(l)}” అని రాయాలా?',
+      Lang.en => 'Mark as “${status(s).of(l)}”?',
+      Lang.hi => '“${status(s).of(l)}” लिखें?',
+      Lang.ta => '“${status(s).of(l)}” என்று எழுதவா?',
+    },
+  );
+  static Msg askPaid(int rupees, Msg how) => Msg.build((l) {
+    final money = '${Rupees.format(rupees)} (${how.of(l)})';
+    return switch (l) {
+      Lang.te => '$money ఇచ్చారని రాయాలా?',
+      Lang.en => 'Write down $money as paid?',
+      Lang.hi => '$money मिले, लिखें?',
+      Lang.ta => '$money கொடுத்ததாக எழுதவா?',
+    };
+  });
+  static const moneySaved = Msg(
+    'డబ్బులు రాసుకున్నాను',
+    'The payment is saved',
+    'पैसे लिख लिए',
+    'பணம் எழுதியாச்சு',
+  );
+
+  // Delete
+  static const deleteOrder = Msg(
+    'ఆర్డర్ తీసేయండి',
+    'Delete order',
+    'ऑर्डर हटाएँ',
+    'ஆர்டரை நீக்கு',
+  );
+  static const deleteOrderQuestion = Msg(
+    'ఈ ఆర్డర్ తీసేయాలా? మళ్ళీ తిరిగి రాదు.',
+    'Delete this order? It cannot be brought back.',
+    'यह ऑर्डर हटाएँ? वापस नहीं आएगा।',
+    'இந்த ஆர்டரை நீக்கவா? திரும்ப வராது.',
+  );
+  static const deleteCustomer = Msg(
+    'కస్టమర్‌ని తీసేయండి',
+    'Delete customer',
+    'ग्राहक हटाएँ',
+    'கஸ்டமரை நீக்கு',
+  );
+  static Msg deleteCustomerQuestion(int orders) => orders == 0
+      ? const Msg(
+          'ఈ కస్టమర్‌ని తీసేయాలా?',
+          'Delete this customer?',
+          'यह ग्राहक हटाएँ?',
+          'இந்தக் கஸ்டமரை நீக்கவா?',
+        )
+      : Msg(
+          'ఈ కస్టమర్‌ని, వారి $orders ఆర్డర్లను తీసేయాలా? మళ్ళీ తిరిగి రావు.',
+          'Delete this customer and their $orders orders? '
+              'They cannot be brought back.',
+          'यह ग्राहक और इनके $orders ऑर्डर हटाएँ? वापस नहीं आएँगे।',
+          'இந்தக் கஸ்டமரையும் $orders ஆர்டர்களையும் நீக்கவா? திரும்ப வராது.',
+        );
+  static const deletePhotoQuestion = Msg(
+    'ఈ ఫోటో తీసేయాలా?',
+    'Delete this photo?',
+    'यह फ़ोटो हटाएँ?',
+    'இந்தப் படத்தை நீக்கவா?',
+  );
+  static const deletePhoto = Msg(
+    'ఫోటో తీసేయండి',
+    'Delete photo',
+    'फ़ोटो हटाएँ',
+    'படத்தை நீக்கு',
+  );
+  static const deleted = Msg('తీసేశాను', 'Deleted', 'हटा दिया', 'நீக்கியாச்சு');
   static const readyShort = Msg('రెడీ', 'Ready', 'तैयार', 'ரெடி');
   static const showAll = Msg(
     'అన్ని ఆర్డర్లు చూపించు',

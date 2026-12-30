@@ -11,6 +11,7 @@ import '../core/voice/spoken.dart';
 import '../core/voice/styles.dart';
 import '../data/models.dart';
 import '../data/repositories/repositories.dart';
+import '../flow/assistant_controller.dart';
 import '../flow/date_change_controller.dart';
 import '../flow/lesson_controller.dart';
 import '../flow/morning_controller.dart';
@@ -264,6 +265,36 @@ class AppState extends ChangeNotifier {
         onSaved: onSaved,
       );
 
+  Future<AssistantController> newAssistant({
+    required void Function(String heard) onNewOrder,
+    required void Function(OrderSummary order, String heard) onChangeDate,
+    VoidCallback? onSaved,
+  }) async {
+    final words = await dictionary.words();
+    PhraseDictionary of(WordKind kind) => PhraseDictionary({
+      for (final w in words)
+        if (w.kind == kind) w.spoken: w.target,
+    });
+    return AssistantController(
+      orders: orders,
+      garments: of(WordKind.garment),
+      fields: of(WordKind.field),
+      now: now,
+      removeFiles: photoStore.remove,
+      onNewOrder: onNewOrder,
+      onChangeDate: onChangeDate,
+      onSaved: () {
+        onSaved?.call();
+        unawaited(planReminders());
+      },
+      input: speechInput,
+      output: speechOutput,
+      listenReadiness: listen ?? ListenReadiness.notInstalled,
+      lang: lang,
+      fractionStyle: fractionStyle,
+    );
+  }
+
   MorningController newMorning({
     required Future<void> Function(OrderSummary, String) onMove,
     required Future<void> Function(OrderSummary) onWhatsApp,
@@ -382,7 +413,9 @@ class AppState extends ChangeNotifier {
   Future<OrderFlowController> newOrderFlow({
     OrderDraft? resume,
     VoidCallback? onSaved,
+    void Function(String heard)? onRequest,
   }) async => OrderFlowController(
+    onRequest: onRequest,
     orders: orders,
     customers: customers,
     dictionary: dictionary,

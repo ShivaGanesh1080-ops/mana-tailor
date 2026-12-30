@@ -19,6 +19,7 @@ import '../widgets/page_frame.dart';
 import '../widgets/talk_frame.dart';
 import '../widgets/words.dart';
 import 'backup_screen.dart';
+import 'assistant_screen.dart';
 import 'customers_screen.dart';
 import 'date_change_screen.dart';
 import 'delivered_screen.dart';
@@ -220,6 +221,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               day: '${today.weekdayName(lang)}, ${today.dayMonth(lang)}',
               onSettings: () => _open(const SettingsScreen()),
               onNew: () => _open(const OrderFlowScreen()),
+            ),
+            const SizedBox(height: 14),
+            TailorButton(
+              icon: Icons.record_voice_over_rounded,
+              label: context.t(T.askButton),
+              onPressed: () => _open(const AssistantScreen()),
             ),
             const SizedBox(height: 14),
             ChoicePair(

@@ -263,7 +263,7 @@ class DateParser {
   });
 
   DateParse parse(String text) {
-    final tokens = _prepare(Tokenizer.tokens(text));
+    final tokens = _prepare(_nextMonth(Tokenizer.tokens(text)));
     if (tokens.isEmpty) {
       return const DateParse.failed(DateProblem.notUnderstood);
     }
@@ -304,10 +304,42 @@ class DateParser {
         );
   }
 
+  static final _next = Tokenizer.words(const {
+    'వచ్చే', 'next', 'अगले', 'அடுத்த', //
+  });
+  static final _month = Tokenizer.words(const {
+    'నెల', 'నెలలో', 'month', 'महीने', 'மாதம்', 'மாசம்', //
+  });
+  static const _monthNames = [
+    'january', 'february', 'march', 'april', 'may', 'june', 'july', //
+    'august', 'september', 'october', 'november', 'december',
+  ];
+
+  static bool _saysNextMonth(List<String> t, int i) =>
+      i + 1 < t.length && _next.contains(t[i]) && _month.contains(t[i + 1]);
+
+  /// "వచ్చే నెల 5" with the name of that month instead.
+  List<String> _nextMonth(List<String> t) {
+    final i = [
+      for (var k = 0; k < t.length; k++)
+        if (_saysNextMonth(t, k)) k,
+    ].firstOrNull;
+    if (i == null) return t;
+    return [
+      ...t.sublist(0, i),
+      _monthNames[today.month % 12],
+      ...t.sublist(i + 2),
+    ];
+  }
+
   /// The longest date starting at word [i] of a sentence, with the index after
   /// it. Null when there is none; a clear but impossible date keeps its
   /// problem.
   ({DateParse date, int end})? matchAt(List<String> t, int i) {
+    if (_saysNextMonth(t, i)) {
+      final m = matchAt(_nextMonth(t.sublist(i)), 0);
+      return m == null ? null : (date: m.date, end: i + m.end + 1);
+    }
     for (var end = (i + 8).clamp(0, t.length); end > i; end--) {
       final words = t.sublist(i, end);
       if (!isDatePhrase(words)) continue;
@@ -317,6 +349,27 @@ class DateParser {
       }
     }
     return null;
+  }
+
+  /// The one date said anywhere in [text], or the reason there is none.
+  DateParse find(String text) {
+    final whole = parse(text);
+    if (whole.problem != DateProblem.notUnderstood) return whole;
+    final t = Tokenizer.tokens(text);
+    DateParse? found;
+    for (var i = 0; i < t.length;) {
+      final m = matchAt(t, i);
+      if (m == null) {
+        i++;
+        continue;
+      }
+      if (found != null && found.dates.join() != m.date.dates.join()) {
+        return whole; // two different dates
+      }
+      found = m.date;
+      i = m.end;
+    }
+    return found ?? whole;
   }
 
   static bool saysToday(List<String> tokens) =>

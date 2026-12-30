@@ -72,6 +72,22 @@ class _CustomerScreenState extends State<CustomerScreen> {
     if (mounted) await _load();
   }
 
+  Future<void> _delete(Customer c) async {
+    final app = AppScope.read(context);
+    final yes = await askToConfirm(
+      context,
+      question:
+          '${c.name}\n${context.t(T.deleteCustomerQuestion(_orders.length))}',
+      action: context.t(T.deleteCustomer),
+      icon: Icons.delete_rounded,
+      cancel: context.t(T.keep),
+    );
+    if (!yes) return;
+    await app.photoStore.remove(await app.customers.delete(c.id));
+    unawaited(app.planReminders());
+    if (mounted) Navigator.of(context).pop();
+  }
+
   /// The order conversation starts with what is already known; it still reads
   /// everything back before saving.
   Future<void> _newOrder(Customer c, [OrderSummary? like]) async {
@@ -172,6 +188,12 @@ class _CustomerScreenState extends State<CustomerScreen> {
             showName: false,
             onTap: () => _open<void>(OrderViewScreen(orderId: o.id)),
           ),
+        TailorButton(
+          icon: Icons.delete_rounded,
+          label: context.t(T.deleteCustomer),
+          look: ButtonLook.plain,
+          onPressed: () => _delete(c),
+        ),
       ],
       bottom: [
         TailorButton(

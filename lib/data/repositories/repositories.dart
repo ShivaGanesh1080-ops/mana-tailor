@@ -74,6 +74,10 @@ abstract interface class CustomerRepository {
   /// Part of a name or of a mobile number. Empty text lists everybody, the
   /// most recently used first.
   Future<List<Customer>> search(String text);
+
+  /// Removes the customer with all their orders. Returns the names of the
+  /// photo files that nothing uses any more.
+  Future<List<String>> delete(String customerId);
 }
 
 abstract interface class OrderRepository {
@@ -92,6 +96,13 @@ abstract interface class OrderRepository {
   Future<List<OrderSummary>> open();
   Future<List<OrderSummary>> ofCustomer(String customerId);
   Future<void> setStatus(String orderId, OrderStatus status);
+
+  /// Removes the order with its sizes, payments and photos; the customer
+  /// stays. Returns the names of the photo files that nothing uses any more.
+  Future<List<String>> delete(String orderId);
+
+  /// Returns the photo file when nothing uses it any more.
+  Future<List<String>> deletePhoto(String photoId);
 
   /// Changes the date and adds the change to the date history.
   Future<void> changeDate(String orderId, CalendarDate date);

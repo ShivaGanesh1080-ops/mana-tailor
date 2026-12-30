@@ -23,6 +23,7 @@ import '../widgets/measure_label.dart';
 import '../widgets/page_frame.dart';
 import '../widgets/stitch_progress.dart';
 import '../widgets/talk_frame.dart';
+import 'assistant_screen.dart';
 import 'date_list_screen.dart';
 import 'designs_screen.dart';
 import 'number_entry_screen.dart';
@@ -31,8 +32,11 @@ import '../widgets/words.dart';
 
 /// Takes one order from the customer's name to the saved delivery date.
 class OrderFlowScreen extends StatefulWidget {
-  const OrderFlowScreen({super.key, this.resume});
+  const OrderFlowScreen({super.key, this.resume, this.heard});
   final OrderDraft? resume;
+
+  /// The first sentence, already said on another page.
+  final String? heard;
 
   @override
   State<OrderFlowScreen> createState() => _OrderFlowScreenState();
@@ -57,6 +61,14 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     final flow = await app.newOrderFlow(
       resume: widget.resume,
       onSaved: HapticFeedback.lightImpact,
+      onRequest: (heard) {
+        if (!mounted) return;
+        unawaited(
+          Navigator.of(context).pushReplacement<void, void>(
+            MaterialPageRoute(builder: (_) => AssistantScreen(heard: heard)),
+          ),
+        );
+      },
     );
     if (!mounted) {
       flow.dispose();
@@ -64,7 +76,7 @@ class _OrderFlowScreenState extends State<OrderFlowScreen>
     }
     flow.addListener(_onFlow);
     setState(() => _flow = flow);
-    unawaited(flow.start());
+    unawaited(flow.start(heard: widget.heard));
   }
 
   void _onFlow() {

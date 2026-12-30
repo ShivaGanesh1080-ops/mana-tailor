@@ -5,6 +5,7 @@ import 'package:sqflite/sqflite.dart';
 import '../../config/app_config.dart';
 import '../../core/calendar_date.dart';
 import '../../core/eighths.dart';
+import '../../core/voice/name_sound.dart';
 import '../../core/voice/number_parser.dart';
 import '../../core/voice/styles.dart';
 import '../../core/voice/tokenizer.dart';
@@ -358,13 +359,29 @@ class SqliteCustomerRepository implements CustomerRepository {
       (await _find('c.id = ?', [id])).firstOrNull;
 
   @override
-  Future<List<Customer>> search(String text) {
+  Future<List<Customer>> search(String text) async {
     final digits = text.replaceAll(RegExp(r'\D'), '');
     if (digits.length >= 3) return _find('instr(c.mobile, ?) > 0', [digits]);
     final key = Tokenizer.key(text);
-    return key.isEmpty
-        ? _find('1 = 1', const [])
-        : _find('instr(c.name_key, ?) > 0', [key]);
+    if (key.isEmpty) return _find('1 = 1', const []);
+    final found = await _find('instr(c.name_key, ?) > 0', [key]);
+    if (found.isNotEmpty) return found;
+    // "Lakshmi" also finds లక్ష్మి.
+    final said = Tokenizer.tokens(text);
+    final alike = [
+      for (final r in await _app.db.query(
+        'customers',
+        columns: ['id', 'name'],
+        where: 'shop_id = ?',
+        whereArgs: [_app.shopId],
+      ))
+        if (NameSound.match(said, r['name']! as String) > 0) r['id']! as String,
+    ].take(200).toList();
+    if (alike.isEmpty) return const [];
+    return _find(
+      'c.id IN (${List.filled(alike.length, '?').join(', ')})',
+      alike,
+    );
   }
 
   Future<List<Customer>> _find(String where, List<Object?> args) async {
@@ -412,6 +429,58 @@ LIMIT 200''',
   @override
   Future<void> setMobile(String customerId, String mobile) =>
       _app.update(_app.db, 'customers', customerId, {'mobile': mobile});
+
+  @override
+  Future<List<String>> delete(String customerId) =>
+      _app.db.transaction((tx) async {
+        final files = await _photoFiles(
+          tx,
+          'order_id IN (SELECT id FROM orders WHERE customer_id = ?)',
+          customerId,
+        );
+        final args = [customerId, _app.shopId];
+        await tx.delete(
+          'orders',
+          where: 'customer_id = ? AND shop_id = ?',
+          whereArgs: args,
+        );
+        await tx.delete(
+          'customers',
+          where: 'id = ? AND shop_id = ?',
+          whereArgs: args,
+        );
+        return _unused(tx, files);
+      });
+}
+
+Future<List<String>> _photoFiles(
+  DatabaseExecutor tx,
+  String where,
+  String id,
+) async => [
+  for (final r in await tx.query(
+    'order_photos',
+    columns: ['file_name'],
+    where: where,
+    whereArgs: [id],
+  ))
+    r['file_name']! as String,
+];
+
+/// Those of [files] that no order and no design shows.
+Future<List<String>> _unused(DatabaseExecutor tx, List<String> files) async {
+  final unused = <String>[];
+  for (final f in files.toSet()) {
+    final used = Sqflite.firstIntValue(
+      await tx.rawQuery(
+        'SELECT (SELECT COUNT(*) FROM order_photos WHERE file_name = ?) + '
+        '(SELECT COUNT(*) FROM designs WHERE file_name = ?)',
+        [f, f],
+      ),
+    )!;
+    if (used == 0) unused.add(f);
+  }
+  return unused;
 }
 
 String customerNameKey(String name) {
@@ -426,8 +495,16 @@ class SqliteOrderRepository implements OrderRepository {
   @override
   Future<String> create(OrderInput input, List<Transcript> transcripts) =>
       _app.db.transaction((tx) async {
-        final customerId =
-            input.customerId ?? await _newCustomer(tx, input.customerName);
+        // A half-finished order may name a customer deleted meanwhile.
+        final known = await tx.query(
+          'customers',
+          columns: ['id'],
+          where: 'id = ? AND shop_id = ?',
+          whereArgs: [input.customerId ?? '', _app.shopId],
+        );
+        final customerId = known.isEmpty
+            ? await _newCustomer(tx, input.customerName)
+            : input.customerId!;
         final date = input.deliveryDate.toIso();
         final orderId = await _app.insert(tx, 'orders', {
           'customer_id': customerId,
@@ -622,6 +699,30 @@ WHERE m.order_id = (
         ),
     };
   }
+
+  @override
+  Future<List<String>> delete(String orderId) =>
+      _app.db.transaction((tx) async {
+        final files = await _photoFiles(tx, 'order_id = ?', orderId);
+        await tx.delete(
+          'orders',
+          where: 'id = ? AND shop_id = ?',
+          whereArgs: [orderId, _app.shopId],
+        );
+        return _unused(tx, files);
+      });
+
+  @override
+  Future<List<String>> deletePhoto(String photoId) =>
+      _app.db.transaction((tx) async {
+        final files = await _photoFiles(tx, 'id = ?', photoId);
+        await tx.delete(
+          'order_photos',
+          where: 'id = ? AND shop_id = ?',
+          whereArgs: [photoId, _app.shopId],
+        );
+        return _unused(tx, files);
+      });
 
   @override
   Future<void> setStatus(String orderId, OrderStatus status) =>

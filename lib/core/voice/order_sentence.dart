@@ -5,6 +5,7 @@ import 'date_parser.dart';
 import 'measurement_parser.dart';
 import 'number_parser.dart';
 import 'phrase_dictionary.dart';
+import 'small_talk.dart';
 import 'tokenizer.dart';
 
 /// Parts of a sentence that were clearly meant but could not be read, so they
@@ -36,6 +37,9 @@ class OrderSentence {
   String? mobile;
   int? price;
   int? advance;
+
+  /// How many of the garment, when a number was said: "రెండు బ్లౌజులు".
+  int count = 1;
 
   /// "Confirm it" was said: read everything back now.
   bool confirm = false;
@@ -106,7 +110,7 @@ class OrderSentence {
   /// Said around the facts, with no meaning for the order.
   static final _ignored = Tokenizer.words(const {
     'కొలతలు', 'కొలత', 'కొలతలూ', 'ఆర్డర్', 'కస్టమర్', 'మెజర్మెంట్స్', //
-    'measurements', 'measurement', 'order', 'customer', 'for', 'కోసం',
+    'measurements', 'measurement', 'order', 'customer', 'for',
     'नाप', 'माप', 'ऑर्डर', 'ग्राहक', 'लिए', 'அளவு', 'அளவுகள்', 'ஆர்டர்',
     'வாடிக்கையாளர்', 'a', 'an', 'the', 'new', 'కొత్త', 'नया', 'नई', 'புது',
     'புதிய',
@@ -133,14 +137,35 @@ class OrderSentence {
   /// After a name: "of", "from the house of", "Mr/Mrs".
   static final _belonging = Tokenizer.words(const {
     'వాళ్ళ', 'వాళ్ల', 'వాళ్ళది', 'వాళ్లది', 'వాళ్ళకి', 'వాళ్లకి', 'గారి', //
-    'గారు', 'గారిది', 'గారికి', 'యొక్క', 'కి', 'కు', 'ది', 'అనే', 's', 'is',
+    'గారు', 'గారిది', 'గారికి', 'గారివి', 'గారికే', 'వాళ్ళవి',
+    'వాళ్లవి',
+    'వాళ్ళకు',
+    'వాళ్లకు',
+    'కోసం',
+    'యొక్క', 'garu', 'gari', 'ji',
+    'కి',
+    'కు',
+    'ది',
+    'అనే',
+    's',
+    'is',
     'का', 'की', 'के', 'को', 'जी', 'है', 'க்கு', 'உடைய', 'ஓட', 'வீட்டு',
   });
   static final _joinedBelonging = RegExp(
-    '(?<=..)(వాళ్ళది|వాళ్లది|వాళ్ళకి|వాళ్లకి|వాళ్ళ|వాళ్ల|గారిది|గారికి|గారి|'
+    '(?<=..)(గారివి|వాళ్ళది|వాళ్లది|వాళ్ళకి|వాళ్లకి|వాళ్ళ|వాళ్ల|గారిది|గారికి|గారి|'
     r"గారు|'s|walla|wala|valla)$",
     caseSensitive: false,
   );
+
+  /// "లక్ష్మికి" -> "లక్ష్మి". జానకి is a whole name.
+  static final _toWhom = RegExp('(?<=..)(కి|కు|க்கு)\$');
+  static final _wholeNames = Tokenizer.words(const {
+    'జానకి', 'దేవకి', 'పింకి', 'లక్కి', 'విక్కి', 'రిక్కి', 'నిక్కి', 'రాకి', //
+    'చుక్కి', 'మల్లకి', 'వైదేకి',
+  });
+  static bool _saysToWhom(String word) =>
+      _toWhom.hasMatch(word) && !_wholeNames.contains(Tokenizer.key(word));
+
   static final _edges = RegExp(r'''^[\s"'“”.,;:!?।-]+|[\s"'“”.,;:!?।-]+$''');
 
   static const _maxNameWords = 4;
@@ -186,7 +211,25 @@ class _Reader {
       }
       originals.add(word);
     }
+    _breaks = SmallTalk.clean(
+      t,
+      from,
+      books: [fields, garments, styles],
+      dates: DateParser(today),
+      nameFirst: nameFirst,
+      keep: (w) =>
+          OrderSentence._belonging.contains(w) && w != 'is' ||
+          OrderSentence._confirm.contains(w) ||
+          OrderSentence._nameWords.contains(w) ||
+          OrderSentence._priceWords.contains(w) ||
+          OrderSentence._advanceWords.contains(w) ||
+          OrderSentence._rupeeWords.contains(w) ||
+          AnswerParser.phoneWords.contains(w),
+    );
   }
+
+  /// Places where plain talk was taken out.
+  late final Set<int> _breaks;
 
   final PhraseDictionary fields;
   final PhraseDictionary garments;
@@ -240,6 +283,15 @@ class _Reader {
         continue;
       }
       final w = t[i];
+      if (_nameAfter(i) case final end?) {
+        i = end;
+        continue;
+      }
+      if (_started && OrderSentence._belonging.contains(w)) {
+        _nameBefore(i);
+        i++;
+        continue;
+      }
       if (!_started &&
           _start.isNotEmpty &&
           OrderSentence._belonging.contains(w)) {
@@ -251,6 +303,12 @@ class _Reader {
         continue;
       }
       final number = NumberParser.matchAt(t, i);
+      if (number != null && _isCount(number)) {
+        _started = true;
+        out.count = number.whole!;
+        i = number.end;
+        continue;
+      }
       if (number != null) {
         // "లక్ష్మి చతి 36": the word right before a number is not the name.
         if (!_started && _start.isNotEmpty) {
@@ -297,15 +355,54 @@ class _Reader {
     return out;
   }
 
+  /// "రెండు బ్లౌజులు"
+  bool _isCount(NumberMatch n) =>
+      n.whole != null &&
+      n.whole! > 0 &&
+      n.whole! <= 20 &&
+      garments.matchAt(t, n.end) != null &&
+      fields.matchAt(t, n.end) == null;
+
   // -------------------------------------------------------- name and garment
+
+  /// "… a blouse for Lakshmi"
+  int? _nameAfter(int i) {
+    if (t[i] != 'for' || !_started || !nameFirst || out.name != null) {
+      return null;
+    }
+    var end = i + 1;
+    while (end < t.length && end - i <= 3 && _isPlain(end)) {
+      end++;
+      if (_breaks.contains(end - 1) || _endsPhrase(end - 1)) break;
+    }
+    if (end == i + 1) return null;
+    _useName([for (var k = i + 1; k < end; k++) k]);
+    return end;
+  }
+
+  /// "బ్లౌజ్ లక్ష్మి గారిది": the words right before are the name.
+  void _nameBefore(int i) {
+    if (!nameFirst || out.name != null || _start.isNotEmpty) return;
+    final name = <int>[];
+    for (var k = i - 1; k >= 0 && name.length < 3 && _loose.contains(k); k--) {
+      name.insert(0, k);
+    }
+    if (name.isEmpty) return;
+    _loose.removeAll(name);
+    _segments.last.removeWhere(name.contains);
+    _useName(name);
+  }
 
   /// The person ends here: "లక్ష్మి గారి", "సతీష్‌వాళ్ళ" or a comma.
   bool _endsPerson(int i) =>
       OrderSentence._belonging.contains(t[i]) ||
       _endsPhrase(i) ||
-      OrderSentence._joinedBelonging.hasMatch(
-        originals[from[i]].replaceAll(OrderSentence._edges, ''),
-      );
+      _breaks.contains(i) ||
+      _isJoined(originals[from[i]].replaceAll(OrderSentence._edges, ''));
+
+  static bool _isJoined(String word) =>
+      OrderSentence._joinedBelonging.hasMatch(word) ||
+      OrderSentence._saysToWhom(word);
 
   bool _endsPhrase(int i) =>
       (i + 1 == t.length || from[i + 1] != from[i]) &&
@@ -427,7 +524,10 @@ class _Reader {
   void _useName(List<int> tokens) {
     final words = <String>[];
     for (final index in {for (final i in tokens) from[i]}) {
-      final word = originals[index].replaceAll(OrderSentence._edges, '');
+      var word = originals[index].replaceAll(OrderSentence._edges, '');
+      if (OrderSentence._saysToWhom(word)) {
+        word = word.replaceFirst(OrderSentence._toWhom, '');
+      }
       final key = Tokenizer.key(word);
       if (key.isEmpty || OrderSentence._belonging.contains(key)) continue;
       words.add(
@@ -519,7 +619,23 @@ class _Reader {
       );
       return after + 1;
     }
-    if (!hasRupee) return null;
+    if (!hasRupee) {
+      // "ఐదు వందలకి": in a whole order, a round hundred or more that belongs
+      // to no body word can only be the price.
+      final n = amount.whole;
+      if (!nameFirst ||
+          n == null ||
+          n < 100 ||
+          n > AppConfig.maxRupees ||
+          n % 5 != 0 ||
+          _bareAmount != null ||
+          _loose.contains(i - 1)) {
+        return null;
+      }
+      _cut();
+      _bareAmount = n;
+      return amount.end;
+    }
     _cut();
     if (_isNotUnderstood(i - 1)) {
       out.problems.add(SentenceProblem.money);

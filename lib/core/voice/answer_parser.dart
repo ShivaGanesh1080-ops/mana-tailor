@@ -1,5 +1,6 @@
 import 'number_parser.dart';
 import 'number_words.dart';
+import 'small_talk.dart';
 import 'tokenizer.dart';
 
 enum YesNo { yes, no }
@@ -40,10 +41,13 @@ abstract final class AnswerParser {
 
   static final _yes = Tokenizer.words(const {
     'సరే', 'సరేనండి', 'అవును', 'అవునండి', 'ఓకే', 'ఓకె', 'కరెక్ట్', 'కరెక్టే', //
+    'ఆ', 'ఔను', 'ఔనండి', 'హా', 'బాగుంది', 'రైట్', 'పర్లేదు', 'right', 'yeah',
     'సరైనది', 'సరిగ్గా', 'సరిపోయింది', 'ఎస్', 'yes', 'ok', 'okay', 'correct',
     'हां',
     'हाँ',
     'जी',
+    'हा',
+    'बिल्कुल',
     'ठीक',
     'सही',
     'ओके',
@@ -103,7 +107,12 @@ abstract final class AnswerParser {
   /// Clear yes or clear no, otherwise null.
   static YesNo? yesNo(String text) {
     final tokens = Tokenizer.tokens(text)
-        .where((t) => !_polite.contains(t))
+        .where(
+          (t) =>
+              _yes.contains(t) ||
+              _no.contains(t) ||
+              !_polite.contains(t) && !SmallTalk.isIdle(t),
+        )
         .toList();
     if (tokens.isEmpty) return null;
     // "మార్పులు ఏమీ లేవు": nothing to change, so it is right.

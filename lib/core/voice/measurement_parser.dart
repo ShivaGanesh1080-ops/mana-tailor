@@ -1,5 +1,6 @@
 import 'number_parser.dart';
 import 'phrase_dictionary.dart';
+import 'small_talk.dart';
 import 'tokenizer.dart';
 
 /// Something heard that must be asked about again.
@@ -68,7 +69,7 @@ class MeasurementParser {
   /// [expected] is the field the app has just asked about, if any. A number
   /// said alone then belongs to that field.
   MeasurementParse parse(String text, {String? expected}) {
-    final tokens = _withoutFillers(Tokenizer.tokens(text));
+    final tokens = _withoutFillers(SmallTalk.tokens(text, books: [dictionary]));
     final parts = _split(tokens);
     final values = <String, int>{};
     final issues = <MeasurementIssue>[];

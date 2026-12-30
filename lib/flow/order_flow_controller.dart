@@ -21,6 +21,7 @@ import '../l10n/lang.dart';
 import '../l10n/msg.dart';
 import '../l10n/texts.dart';
 import '../services/voice.dart';
+import 'assistant_controller.dart';
 import 'conversation.dart';
 import 'order_draft.dart';
 
@@ -76,6 +77,7 @@ class OrderFlowController extends Conversation {
     super.waitForMore,
     this.dayLimit = AppConfig.defaultDayLimit,
     this.onSaved,
+    this.onRequest,
     OrderDraft? resume,
   }) : garments = [...garments],
        draft = resume ?? OrderDraft() {
@@ -98,6 +100,9 @@ class OrderFlowController extends Conversation {
 
   /// Called at the moment an order is stored (for the vibration).
   final VoidCallback? onSaved;
+
+  /// A question about the shop's orders was said instead of a name.
+  final void Function(String heard)? onRequest;
 
   final OrderDraft draft;
 
@@ -170,7 +175,8 @@ class OrderFlowController extends Conversation {
   // ------------------------------------------------------------ conversation
 
   /// Starts, or carries on from the first unanswered question.
-  Future<void> start() async {
+  Future<void> start({String? heard}) async {
+    if (heard != null) return onHeard(Heard(heard));
     if (_nameShortened) {
       // Without the garment's word it may be a name that is already known.
       _nameShortened = false;
@@ -370,6 +376,9 @@ class OrderFlowController extends Conversation {
     if (missed.isNotEmpty) {
       _missed = Msg.build((l) => missed.map((m) => m.of(l)).join(' '));
     }
+    if (s.count > 1 && draft.garment != null) {
+      draft.designNote ??= '${s.count} × ${draft.garment!.name(lang)}';
+    }
     draft
       ..mobile = s.mobile ?? draft.mobile
       ..price = s.price ?? draft.price
@@ -528,6 +537,19 @@ class OrderFlowController extends Conversation {
 
   @override
   Future<void> onHeard(Heard heard) {
+    if (step == OrderStep.name &&
+        draft.name.isEmpty &&
+        onRequest != null &&
+        AssistantController.isMeant(
+          heard.text,
+          garments: _garmentWords,
+          sentence: _sentence(heard.text),
+          today: today,
+        )) {
+      quiet();
+      onRequest!(heard.text);
+      return Future.value();
+    }
     draft.transcripts.add(
       Transcript(
         step: step.name,
@@ -558,7 +580,8 @@ class OrderFlowController extends Conversation {
   }
 
   Future<void> _answer(String text) => switch (step) {
-    OrderStep.name => submitName(_cleanName(text)),
+    // "లక్ష్మి గారు వచ్చారు" is only Lakshmi.
+    OrderStep.name => submitName(_sentence(text).name ?? _cleanName(text)),
     OrderStep.customerMatch => _heardMatch(text),
     OrderStep.garment => _heardGarment(text),
     OrderStep.newGarment => _heardNewGarment(text),
@@ -1194,6 +1217,7 @@ class OrderFlowController extends Conversation {
     final parts = <String>[
       draft.name,
       tr(draft.title!),
+      ?designNote,
       for (final f in garment.fields)
         if (draft.values[f.code] case final v?)
           '${f.name(lang)}, ${spoken.measurement(v.eighths)}',
@@ -1372,7 +1396,7 @@ class OrderFlowController extends Conversation {
       final which = AnswerParser.firstOrSecond(text);
       if (which != null) return chooseDate(dateOptions[which]);
     }
-    final parse = DateParser(today).parse(text);
+    final parse = DateParser(today).find(text);
     if (parse.problem == null) return _offerDates(parse.dates);
     return again(switch (parse.problem!) {
       DateProblem.inPast => T.dateInPast,

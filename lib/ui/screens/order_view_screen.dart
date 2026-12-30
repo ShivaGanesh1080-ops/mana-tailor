@@ -72,6 +72,38 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
     if (mounted) await _load();
   }
 
+  Future<void> _delete(OrderSummary o) async {
+    unawaited(_voice.stop());
+    final app = AppScope.read(context);
+    final yes = await askToConfirm(
+      context,
+      question:
+          '${o.customer.name} – ${context.t(o.title)}\n'
+          '${context.t(T.deleteOrderQuestion)}',
+      action: context.t(T.deleteOrder),
+      icon: Icons.delete_rounded,
+      cancel: context.t(T.keep),
+    );
+    if (!yes) return;
+    await app.photoStore.remove(await app.orders.delete(o.id));
+    unawaited(app.planReminders());
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _deletePhoto(OrderPhoto p) async {
+    final app = AppScope.read(context);
+    final yes = await askToConfirm(
+      context,
+      question: context.t(T.deletePhotoQuestion),
+      action: context.t(T.deletePhoto),
+      icon: Icons.delete_rounded,
+      cancel: context.t(T.keep),
+    );
+    if (!yes) return;
+    await app.photoStore.remove(await app.orders.deletePhoto(p.id));
+    if (mounted) await _load();
+  }
+
   @override
   void dispose() {
     unawaited(_voice.stop());
@@ -206,7 +238,7 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
             ),
         if (d.photos.isNotEmpty) ...[
           Heading(context.t(T.photos)),
-          for (final p in d.photos)
+          for (final p in d.photos) ...[
             ClipRRect(
               borderRadius: BorderRadius.circular(16),
               child: Image.file(
@@ -217,6 +249,13 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
                     const Icon(Icons.broken_image_rounded, size: 64),
               ),
             ),
+            TailorButton(
+              icon: Icons.delete_rounded,
+              label: context.t(T.deletePhoto),
+              look: ButtonLook.plain,
+              onPressed: () => _deletePhoto(p),
+            ),
+          ],
         ],
         if (d.transcripts.isNotEmpty) ...[
           Heading(context.t(T.heardWords)),
@@ -230,6 +269,12 @@ class _OrderViewScreenState extends State<OrderViewScreen> {
             ),
           ),
         ],
+        TailorButton(
+          icon: Icons.delete_rounded,
+          label: context.t(T.deleteOrder),
+          look: ButtonLook.plain,
+          onPressed: () => _delete(o),
+        ),
       ],
       bottom: [
         if (next != null)

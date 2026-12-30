@@ -36,6 +36,18 @@ class PhotoStore {
 
   File file(String fileName) => File(p.join(directory.path, fileName));
 
+  /// Removes pictures. One that is already gone, or cannot be removed now, is
+  /// no reason to stop.
+  Future<void> remove(Iterable<String> fileNames) async {
+    for (final name in fileNames) {
+      try {
+        await file(name).delete();
+      } on FileSystemException {
+        continue;
+      }
+    }
+  }
+
   /// Copies a picture in and returns its new file name.
   Future<String> add(String sourcePath) async {
     await directory.create(recursive: true);

@@ -25,6 +25,14 @@ several sizes, letter sizes and languages. They run on a computer with a
 pretend microphone and phone. What only a real phone can prove is listed in
 [docs/phone-checklist.md](docs/phone-checklist.md).
 
+Since 2.2.0 orders may be said in everyday words: `lib/core/voice/small_talk.dart`
+takes out talk ("ఏమో", "వచ్చేసి", "కుట్టాలి"), takes endings off known words and
+applies corrections ("28 కాదు 30"). The page behind "అడగండి లేదా చెప్పండి" answers
+questions about the orders and writes down payments, ready, delivered and deleted
+orders after a "yes" (`lib/core/voice/shop_request.dart`,
+`lib/flow/assistant_controller.dart`). It is a fixed grammar on the phone, not an
+online AI. Orders, customers and photos can be deleted.
+
 ## Rules the code keeps
 
 - Measurements are whole eighths of an inch and money is whole rupees; the
